@@ -14,6 +14,10 @@ end
     include("phase_unwrap_kernel_test.jl")
 end
 
+@testitem "Phase voxelquality mask" begin
+    include("phase_voxelquality_mask_test.jl")
+end
+
 @testitem "ClearswiApp.jl" begin
     include("ClearswiApp.jl")
 end

@@ -1,14 +1,68 @@
 function getswiphase(data, options)
-    mask = robustmask(view(data.mag,:,:,:,1))
+    mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
     combined = getcombinedphase(data, options, mask)
-    swiphase = createphasemask!(combined, mask, options.phase_scaling_type, options.phase_scaling_strength)
+    swiphase = createphasemask!(combined, mask, options.phase_scaling_type, options.phase_scaling_strength; weights=weights)
     savenii(swiphase, "swiphase", options.writesteps, data.header)
     return swiphase
 end
 
-function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_strength)
-    swiphase[.!mask] .= 0
+# Returns (mask, weights). `mask` (binary) seeds the high-pass smoother as before.
+# `weights` is the continuous voxelquality used to weight the tanh-scale estimate in
+# createphasemask!: veins, border, out-of-brain and pathology are all low voxelquality,
+# so weighting by it makes the scale depend only on trustworthy tissue (no hard threshold).
+# :robustmask returns `weights = nothing`, which keeps the plain masked tanh scale.
+function getphasemask(data, options; threshold=0.4)
+    if options.phase_mask == :voxelquality
+        vq = getvoxelquality(data)
+        vq[.!isfinite.(vq)] .= 0
+        savenii(vq, "vq", options.writesteps, data.header)
+        sigma_vox = 2 ./ data.header.pixdim[2:4]   # 2 mm smoothing, expressed in voxels
+        smooth = gaussiansmooth3d(vq, sigma_vox)
+        savenii(smooth, "smooth", options.writesteps, data.header)
+        mask = smooth .> threshold
+        savenii(mask, "vq_mask", options.writesteps, data.header)
+        weights = clamp.(vq, 0, 1)
+    elseif options.phase_mask == :robustmask
+        mask = robustmask(view(data.mag,:,:,:,1))
+        weights = nothing
+    else
+        error("phase_mask must be :voxelquality or :robustmask, got $(options.phase_mask)")
+    end
+    return mask, weights
+end
+
+# ROMEO voxelquality from the first echo; multi-echo additionally uses the second
+# echo + TEs for the temporal term.
+# :romeo6 weights use the magnitude as well, removing ghosts better
+function getvoxelquality(data)
+    if size(data.phase, 4) == 1
+        return romeovoxelquality(view(data.phase, :, :, :, 1); mag=view(data.mag, :, :, :, 1), weights=:romeo6)
+    end
+    return romeovoxelquality(data.phase; TEs=data.TEs, mag=data.mag, weights=:romeo6)
+end
+
+# Weighted median: the value v at which the cumulative weight reaches half the total.
+# Robust (high breakdown) and scale-equivariant; falls back to the unweighted median
+# if no usable weights are given.
+function weighted_median(x::AbstractVector, w::AbstractVector)
+    p = sortperm(x)
+    xs = x[p]; ws = w[p]
+    total = sum(ws)
+    total <= 0 && return median(x)
+    half = total / 2
+    acc = zero(eltype(ws))
+    @inbounds for i in eachindex(xs)
+        acc += ws[i]
+        acc >= half && return xs[i]
+    end
+    return xs[end]
+end
+
+function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_strength; weights=nothing)
+    if weights === nothing
+        swiphase[.!mask] .= 0
+    end
     pos = swiphase .> 0
 
     if phase_scaling_type == :negativetanh
@@ -17,7 +71,17 @@ function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_stre
     end
 
     if phase_scaling_type == :tanh
-        m = median(swiphase[mask .& (swiphase .> 0)])
+        if weights === nothing
+            m = median(swiphase[mask .& (swiphase .> 0)])
+        else
+            # Robust, scale-equivariant tanh scale: voxelquality-weighted median of |phase|.
+            # Veins, border, out-of-brain and pathology are all low voxelquality, so they are
+            # softly down-weighted; m reflects only trustworthy tissue and stays stable
+            # regardless of the exact mask extent. Because it scales linearly with the phase,
+            # the strength parameter sets a consistent vein contrast for any phase scaling.
+            sel = isfinite.(swiphase) .& isfinite.(weights) .& (weights .> 0)
+            m = weighted_median(abs.(swiphase[sel]), weights[sel])
+        end
         m *= 10 / phase_scaling_strength
         f(x) = (1 + tanh(1 - x/m)) / 2
         swiphase .= f.(swiphase)
@@ -127,12 +191,15 @@ function laplacianslice_combine(data, options, mask, save)
     TEs = to_dim(data.TEs, 4)
     unwrap_func = _laplacian_unwrap_func(options)
     unwrapped = similar(data.phase)
+    lapunwrapped = similar(data.phase)
     for iEco in axes(data.phase, 4), iSlc in axes(data.phase, 3)
         unwrapped[:,:,iSlc,iEco] .= unwrap_func(view(data.phase,:,:,iSlc,iEco))
-        smoothed = gaussiansmooth3d(unwrapped[:,:,iSlc,iEco], options.phase_hp_sigma; mask=mask[:,:,iSlc], dims=1:2)
+        lapunwrapped[:,:,iSlc,iEco] .= unwrapped[:,:,iSlc,iEco]   # DIAG: pre-HP laplacian unwrap
+        smoothed = gaussiansmooth3d(unwrapped[:,:,iSlc,iEco], options.phase_hp_sigma; mask=view(mask, :, :, iSlc), dims=1:2)
         unwrapped[:,:,iSlc,iEco] .-= smoothed
     end
     combined = combine_phase(unwrapped, data.mag, TEs)
+    save(lapunwrapped, "lapunwrapped")
     save(unwrapped, "unwrappedphase")
     save(combined, "combinedphase")
     return combined
