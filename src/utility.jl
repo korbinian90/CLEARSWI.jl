@@ -55,6 +55,8 @@ end
 * `phase_unwrap_kernel` selects which Laplacian discretisation is used for `phase_unwrap=:laplacian` or `:laplacianslice`. `:dct` (default) uses MriResearchTools' Schofield-Zhu DCT formulation (mirror boundaries, continuous Laplacian); `:fft` uses a discrete 5-/7-point Laplacian stencil applied in k-space (periodic boundaries), following the Bilgic reference. On in-vivo data the two differ noticeably near brain boundaries. With `phase_unwrap=:laplacianslice` each slice is unwrapped in-plane with no through-slice coupling, whereas the 3D `:laplacian` path couples z isotropically (`z_weight=1`).
 
 * `phase_mask` selects how the mask for the phase processing is generated. The binary mask seeds the high-pass filtering in both cases. `:robustmask` (default) uses the magnitude-based `robustmask(mag[echo1])`, sets the phase outside the mask to zero and takes the tanh scale from the plain median of the positive phase inside the mask. `:voxelquality` smooths the ROMEO voxel quality map (`weights=:romeo6`) with a 2 mm gaussian and thresholds it at 0.4 for the binary mask; the unsmoothed quality map, clamped to [0,1], serves as the weights. The weights drive the voxelquality-weighted median that sets the `:tanh`/`:negativetanh` scaling, so low-quality voxels (veins, brain edge, out-of-brain, pathology) do not inflate the scale estimate. The phase outside the mask is not set to zero; the weighting replaces the hard mask in the scaling.
+
+* `mag_sens_source` selects the input for the sensitivity estimation. `:echo1` (default) estimates the bias field from the first magnitude echo; `:rss` estimates it from the combined magnitude (root-sum-of-squares for the default `mag_combine=:SNR`).
 """
 struct Options
     mag_combine
@@ -70,9 +72,10 @@ struct Options
     gpu::Union{Module, Nothing}
     phase_unwrap_kernel::Symbol
     phase_mask::Symbol
+    mag_sens_source::Symbol
 end
-function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:robustmask)
-    Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask)
+function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:robustmask, mag_sens_source=:echo1)
+    Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source)
 end
 
 """

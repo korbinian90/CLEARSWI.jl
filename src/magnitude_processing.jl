@@ -11,11 +11,20 @@ function getswimag(data, options)
 end
 
 function sensitivity_correction(combined_mag, data, options)
+    # mag_sens_source: :echo1 (CLEARSWI default, getsensitivity uses echo 1 only) or
+    # :rss (estimate from the root-sum-of-squares combined volume).
+    if options.mag_sens_source == :rss
+        magsource = combined_mag                 # RSS across echoes (== :SNR combine)
+        pixdim = data.header.pixdim[2:4]
+    else
+        magsource = data.mag                     # echo-1 only
+        pixdim = getpixdim(data)
+    end
     sensitivity = options.mag_sens
     if isnothing(sensitivity)
-        sensitivity = getsensitivity(data.mag, getpixdim(data))
+        sensitivity = getsensitivity(magsource, pixdim)
     elseif sensitivity isa Pair && first(sensitivity) == :sigma_mm
-        sensitivity = getsensitivity(data.mag, getpixdim(data); sigma_mm=last(sensitivity))
+        sensitivity = getsensitivity(magsource, pixdim; sigma_mm=last(sensitivity))
     end
     savenii(sensitivity, "sensitivity", options.writesteps, data.header)
     return combined_mag ./ sensitivity

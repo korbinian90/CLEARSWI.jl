@@ -29,6 +29,7 @@ qsm_mask: nothing
 gpu: nothing
 phase_unwrap_kernel: dct
 phase_mask: robustmask
+mag_sens_source: echo1
 CLEARSWI.jl github version-tag: $(pkgversion(CLEARSWI))
 """
 file = "$tmp_folder/settings_swi.txt"
