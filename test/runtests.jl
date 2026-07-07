@@ -1,7 +1,8 @@
 using CLEARSWI
 using TestItemRunner
 
-@run_package_tests
+# exclude repo copies nested in the package folder (e.g. .claude/worktrees) from test discovery
+@run_package_tests filter=ti->!occursin(".claude", ti.filename)
 
 @testitem "CLEARSWI.jl" begin
     using Statistics
