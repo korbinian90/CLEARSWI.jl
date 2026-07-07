@@ -27,6 +27,7 @@ writesteps: tmp
 qsm: false
 qsm_mask: nothing
 gpu: nothing
+phase_unwrap_kernel: dct
 CLEARSWI.jl github version-tag: $(pkgversion(CLEARSWI))
 """
 file = "$tmp_folder/settings_swi.txt"
