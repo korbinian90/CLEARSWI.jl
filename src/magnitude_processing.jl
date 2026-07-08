@@ -37,7 +37,7 @@ function combine_echoes_swi(mag, TEs, type)
     elseif type == :SNR
         return RSS(mag)
     elseif type == :average
-        return dropdims(sum(mag; dims=4); dims=4)
+        return dropdims(sum(mag; dims=4); dims=4) ./ size(mag, 4)
     elseif type == :last
         return mag[:,:,:,end]
     elseif typeof(type) <: Pair
@@ -61,7 +61,7 @@ function combine_echoes_swi(mag, TEs, type)
         elseif type == :echo
             return mag[:,:,:,para]
         elseif type == :average
-            return sum(mag[:,:,:,para]; dims=4)
+            return dropdims(sum(mag[:,:,:,para]; dims=4); dims=4) ./ size(mag, 4)
         end
     end
     throw("ERROR: $type not defined for combination of echoes!")
