@@ -16,8 +16,12 @@ using Statistics: median
 @test Options(phase_mask=:voxelquality).phase_mask == :voxelquality
 
 # --- weighted_median unit tests --------------------------------------------
-@test CLEARSWI.weighted_median([1.0, 2.0, 3.0, 4.0, 5.0], ones(5)) == median([1, 2, 3, 4, 5])
-@test CLEARSWI.weighted_median([3.0, 1.0, 2.0], [4.0, 1.0, 1.0]) == 3.0  # heavy weight wins, input order irrelevant
+# weighted_median is the *lower* weighted median: it returns an actual element
+# (the value where the cumulative weight first reaches half the total), not an
+# interpolated midpoint, so it equals Statistics.median only for odd n.
+@test CLEARSWI.weighted_median([1.0, 2.0, 3.0, 4.0, 5.0], ones(5)) == median([1, 2, 3, 4, 5])  # odd n, equal weights
+@test CLEARSWI.weighted_median([1.0, 2.0, 3.0, 4.0], ones(4)) == 2.0   # even n -> lower median, not the 2.5 midpoint
+@test CLEARSWI.weighted_median([3.0, 1.0, 2.0], [4.0, 1.0, 1.0]) == 3.0  # heaviest weight wins; sort keeps value/weight pairing
 @test CLEARSWI.weighted_median([1.0, 2.0, 3.0], [10.0, 1.0, 1.0]) == 1.0
 @test CLEARSWI.weighted_median([1.0, 2.0, 3.0, 4.0], zeros(4)) == median([1, 2, 3, 4])  # zero total weight -> unweighted median
 
