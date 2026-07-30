@@ -45,6 +45,28 @@ function getvoxelquality(data)
     return romeovoxelquality(data.phase; TEs=data.TEs, mag=data.mag, weights=:romeo6)
 end
 
+"""
+    WEIGHTED_MEDIAN_CALIB
+
+Calibration constant that puts the voxelquality-weighted tanh scale on the same footing as the
+plain positive median used up to v1.6.1, so that `phase_scaling_strength` keeps its meaning.
+
+The two estimators measure different statistics: the plain version takes the median of the
+POSITIVE field, the weighted version the vq-weighted median of `abs(field)`. Folding the
+negative half in makes the weighted statistic systematically smaller, so at equal strength it
+would over-saturate. Dividing by this constant restores comparable absolute contrast.
+
+The constant lives here rather than in the default `phase_scaling_strength` on purpose: a
+changed default would only help users who do not pass `strength` explicitly, whereas this
+keeps `strength=4` (and every other value) meaning what it meant before.
+
+Value is the median ratio over the three datasets currently available: 0.785 (7T),
+0.897 (3T), 0.709 (a second 3T dataset). The 0.709-0.897 spread is the OLD
+estimator's instability showing through, so no single constant can match it per dataset;
+expect roughly +-12% residual on `m`. Re-pin if a larger set becomes available.
+"""
+const WEIGHTED_MEDIAN_CALIB = 0.785
+
 # Weighted median: the value v at which the cumulative weight reaches half the total.
 # Robust (high breakdown) and scale-equivariant; falls back to the unweighted median
 # if no usable weights are given.
@@ -82,8 +104,14 @@ function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_stre
             # softly down-weighted; m reflects only trustworthy tissue and stays stable
             # regardless of the exact mask extent. Because it scales linearly with the phase,
             # the strength parameter sets a consistent vein contrast for any phase scaling.
-            sel = isfinite.(swiphase) .& isfinite.(weights) .& (weights .> 0)
-            m = weighted_median(abs.(swiphase[sel]), weights[sel])
+            #
+            # `mask` is essential here. Without it the selection is the whole volume wherever
+            # voxelquality happens to be non-zero, which measured 78% out-of-brain on one 3T
+            # case and 50% on another. That made the estimate depend on how much air happened
+            # to be in the FOV, destroying exactly the mask-independence the weighting exists
+            # to provide.
+            sel = mask .& isfinite.(swiphase) .& isfinite.(weights) .& (weights .> 0)
+            m = weighted_median(abs.(swiphase[sel]), weights[sel]) / WEIGHTED_MEDIAN_CALIB
         end
         m *= 10 / phase_scaling_strength
         f(x) = (1 + tanh(1 - x/m)) / 2
