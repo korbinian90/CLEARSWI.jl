@@ -118,7 +118,7 @@ qsm=false
 
 * `phase_scaling_strength` adjusts the strength of the created phase mask. A higher phase_scaling_strength is a stronger phase appearance. With a traditional SWI `phase_scaling_type` it corresponds to the power or number of phase mask multiplications.
 
-* Set `writesteps` to the path, where intermediate steps should be saved, e.g. `writesteps="/tmp/clearswi_steps"`. If set to `nothing`, intermediate steps won't be saved.
+* Set `writesteps` to the path, where intermediate steps should be saved, e.g. `writesteps="/tmp/clearswi_steps"`. If set to `nothing`, intermediate steps won't be saved. On the command line, this additionally writes the CLEAR-SWI Viewer recompute inputs (`aspireM`, `filtered_phase`, `combined_mag`, `sensitivity_corrected_mag`) into the output folder, using the bare stem names the viewer's classifier recognizes.
 
 * [Experimental] Set `qsm` to true to use QSM processing for the phase contrast. This requires the additional use of a QSM package. Supported are either [`QSM`](https://github.com/kamesy/QSM.jl) or [`QuantitativeSusceptibilityMappingTGV`](https://github.com/korbinian90/QuantitativeSusceptibilityMappingTGV.jl). Before setting this option, you need load one of these packages with `using`.
 
@@ -169,7 +169,7 @@ usage: clearswi.jl [-m MAGNITUDE] [-p PHASE] [-o OUTPUT]
                    [--fix-ge-phase] [--writesteps WRITESTEPS] [-v]
                    [--version] [-h]
 
-1.6.0
+1.7.0
 
 optional arguments:
   -m, --magnitude MAGNITUDE
@@ -236,7 +236,11 @@ optional arguments:
                         jumps). This option fixes the phase problems.
   --writesteps WRITESTEPS
                         Set to the path of a folder, if intermediate
-                        steps should be saved.
+                        steps should be saved. This also writes the
+                        CLEAR-SWI Viewer recompute inputs (aspireM,
+                        filtered_phase, combined_mag,
+                        sensitivity_corrected_mag) into the output
+                        folder for the live recompute panel.
   -v, --verbose         verbose output messages
   --version             show version information and exit
   -h, --help            show this help message and exit

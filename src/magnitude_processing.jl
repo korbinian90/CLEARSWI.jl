@@ -1,7 +1,12 @@
 function getswimag(data, options)
     combined_mag = combine_echoes_swi(data.mag, data.TEs, options.mag_combine)
     savenii(combined_mag, "combined_mag", options.writesteps, data.header)
+    savenii_out(combined_mag, "combined_mag", options.viewer_dir, data.header)
     swimag = sensitivity_correction(combined_mag, data, options)
+    # Viewer recompute pair: export combined_mag (pre-correction) and the corrected mag
+    # (post-correction, pre-softplus) regardless of the softplus setting, so the viewer
+    # can always recover the sensitivity field from their ratio.
+    savenii_out(swimag, "sensitivity_corrected_mag", options.viewer_dir, data.header)
     if options.mag_softplus !== false
         savenii(swimag, "sensitivity_corrected_mag", options.writesteps, data.header)
         swimag = softplus_scaling(swimag, options.mag_softplus)

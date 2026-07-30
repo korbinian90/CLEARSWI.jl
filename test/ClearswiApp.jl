@@ -87,6 +87,17 @@ test_clearswi(["-p", phasefile_1eco, "-m", magfile_1eco, "-t", "5"])
 test_clearswi(["--qsm-input", phasefile_1eco, "-m", magfile_1eco])
 test_clearswi(["--qsm-input", phasefile_1arreco, "-m", magfile_1arreco, "-t", "5"])
 
+# Version provenance: the CLI version must track Project.toml (pkgversion), so a future
+# hardcoded literal that drifts from the package version is caught here.
+let folder = tempname()
+    @test clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", folder]) == 0
+    settings = read(joinpath(folder, "settings_clearswi.txt"), String)
+    @test occursin("ClearswiApp version: $(pkgversion(CLEARSWI))", settings)
+    # Outputs are stored as Float32, not the Float64 the pipeline computes in.
+    @test eltype(readmag(joinpath(folder, "clearswi.nii")).raw) == Float32
+    @test eltype(readmag(joinpath(folder, "mip.nii")).raw) == Float32
+end
+
 ## TODO: Test error and warning messages
 
 cd(original_path)

@@ -2,6 +2,9 @@ function getswiphase(data, options)
     mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
     combined = getcombinedphase(data, options, mask)
+    # Viewer recompute input: the unwrapped + echo-combined + high-pass-filtered field
+    # that the tanh mask is built from. Saved before createphasemask! mutates it in place.
+    savenii_out(combined, "filtered_phase", options.viewer_dir, data.header)
     swiphase = createphasemask!(combined, mask, options.phase_scaling_type, options.phase_scaling_strength; weights=weights)
     savenii(swiphase, "swiphase", options.writesteps, data.header)
     return swiphase

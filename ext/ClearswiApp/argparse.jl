@@ -89,7 +89,9 @@ function getargs(args::AbstractVector, version)
             action = :store_true
         "--writesteps"
             help = """Set to the path of a folder, if intermediate steps should
-                be saved."""
+                be saved. This also writes the CLEAR-SWI Viewer recompute inputs
+                (aspireM, filtered_phase, combined_mag, sensitivity_corrected_mag)
+                into the output folder for the live recompute panel."""
             default = nothing
         "--verbose", "-v"
             help = "verbose output messages"

@@ -57,6 +57,8 @@ end
 * `phase_mask` selects how the mask for the phase processing is generated. The binary mask seeds the high-pass filtering in both cases. `:robustmask` (default) uses the magnitude-based `robustmask(mag[echo1])`, sets the phase outside the mask to zero and takes the tanh scale from the plain median of the positive phase inside the mask. `:voxelquality` smooths the ROMEO voxel quality map (`weights=:romeo6`) with a 2 mm gaussian and thresholds it at 0.4 for the binary mask; the unsmoothed quality map, clamped to [0,1], serves as the weights. The weights drive the voxelquality-weighted median that sets the `:tanh`/`:negativetanh` scaling, so low-quality voxels (veins, brain edge, out-of-brain, pathology) do not inflate the scale estimate. The phase outside the mask is not set to zero; the weighting replaces the hard mask in the scaling.
 
 * `mag_sens_source` selects the input for the sensitivity estimation. `:echo1` (default) estimates the bias field from the first magnitude echo; `:rss` estimates it from the combined magnitude (root-sum-of-squares for the default `mag_combine=:SNR`).
+
+* `viewer_dir` is the folder into which the CLEAR-SWI Viewer recompute inputs are written (in addition to the regular outputs). When set, four extra files are saved there: `aspireM` (the 4D per-echo input magnitude), `filtered_phase` (the unwrapped + echo-combined + high-pass-filtered field that feeds the phase mask), and the `combined_mag` / `sensitivity_corrected_mag` pair (their ratio lets the viewer recover the sensitivity field). These bare stems are the names the viewer's classifier expects. If set to `nothing`, they are not written.
 """
 struct Options
     mag_combine
@@ -73,10 +75,28 @@ struct Options
     phase_unwrap_kernel::Symbol
     phase_mask::Symbol
     mag_sens_source::Symbol
+    viewer_dir::Union{AbstractString, Nothing}
 end
-function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:robustmask, mag_sens_source=:echo1)
-    Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source)
+function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:robustmask, mag_sens_source=:echo1, viewer_dir=nothing)
+    Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source, viewer_dir)
 end
+
+"""
+    savenii_out(image, name, writedir, header=nothing)
+
+Save an image result the way CLEAR-SWI stores its outputs: floating-point images
+are written as `Float32`. The processing runs in `Float64` where it happens to
+promote (softplus quantile, B0 combination), but the stored outputs are display
+products that don't need it; `Float32` halves the file size. Masks and integer
+maps pass through unchanged. Like
+[`savenii`](@ref) this is a no-op when `writedir` is `nothing`, so the `Float32`
+copy is only made when a file is actually written.
+"""
+savenii_out(image, name, writedir, header=nothing) =
+    isnothing(writedir) ? nothing : savenii(_store_f32(image), name, writedir, header)
+_store_f32(x::AbstractArray{Float32}) = x
+_store_f32(x::AbstractArray{<:AbstractFloat}) = Float32.(x)
+_store_f32(x) = x
 
 """
     saveconfiguration(options::Options, path=options.writesteps)

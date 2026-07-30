@@ -1,4 +1,6 @@
-function CLEARSWI.clearswi_main(args; version="1.6.0")
+# version defaults to the package version from Project.toml (single source of truth), so
+# the CLI --version banner and the settings_clearswi.txt provenance line cannot drift.
+function CLEARSWI.clearswi_main(args; version=string(pkgversion(CLEARSWI)))
     settings = getargs(args, version)
     if isnothing(settings) return end
     
@@ -102,13 +104,26 @@ function CLEARSWI.clearswi_main(args; version="1.6.0")
         qsm_mask = nothing
     end
 
-    options = Options(;mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask=qsm_mask)
+    # CLEAR-SWI Viewer recompute inputs are written to the output directory alongside the
+    # regular outputs whenever --writesteps is set (writesteps itself keeps its full
+    # diagnostic dump). viewer_dir triggers the extra saves inside calculateSWI.
+    viewer_dir = isnothing(writesteps) ? nothing : writedir
+
+    options = Options(;mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask=qsm_mask, viewer_dir)
+
+    if !isnothing(viewer_dir)
+        # aspireM: the 4D per-echo input magnitude (echoes actually used).
+        CLEARSWI.savenii_out(data.mag, "aspireM", viewer_dir, hdr)
+        # settings_swi.txt marks writedir as a CLEAR-SWI.jl folder for the viewer's classifier.
+        # Qualified: ClearswiApp also defines a 4-arg saveconfiguration (see argparse.jl).
+        CLEARSWI.saveconfiguration(options, writedir)
+    end
 
     swi = calculateSWI(data, options)
     mip = createIntensityProjection(swi, minimum, parse(Int, settings["mip-slices"]))
-    
-    savenii(swi, filename, writedir, hdr)
-    savenii(mip, "mip", writedir, hdr)
+
+    CLEARSWI.savenii_out(swi, filename, writedir, hdr)
+    CLEARSWI.savenii_out(mip, "mip", writedir, hdr)
 
     return 0
 end
