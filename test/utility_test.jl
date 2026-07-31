@@ -31,6 +31,7 @@ phase_unwrap_kernel: dct
 phase_mask: robustmask
 mag_sens_source: echo1
 viewer_dir: nothing
+phase_combine: phase_snr
 CLEARSWI.jl github version-tag: $(pkgversion(CLEARSWI))
 """
 file = "$tmp_folder/settings_swi.txt"
