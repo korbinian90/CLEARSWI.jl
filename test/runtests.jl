@@ -19,6 +19,10 @@ end
     include("phase_voxelquality_mask_test.jl")
 end
 
+@testitem "Phase mask smooth dims" begin
+    include("phase_mask_smooth_dims_test.jl")
+end
+
 @testitem "ClearswiApp.jl" begin
     include("ClearswiApp.jl")
 end

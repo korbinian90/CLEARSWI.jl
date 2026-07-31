@@ -21,7 +21,7 @@ function getphasemask(data, options; threshold=0.4)
         vq[.!isfinite.(vq)] .= 0
         savenii(vq, "vq", options.writesteps, data.header)
         sigma_vox = 2 ./ data.header.pixdim[2:4]   # 2 mm smoothing, expressed in voxels
-        smooth = gaussiansmooth3d(vq, sigma_vox)
+        smooth = smooth_voxelquality(vq, sigma_vox, options.phase_mask_smooth_dims)
         savenii(smooth, "smooth", options.writesteps, data.header)
         mask = smooth .> threshold
         savenii(mask, "vq_mask", options.writesteps, data.header)
@@ -43,6 +43,27 @@ function getvoxelquality(data)
         return romeovoxelquality(view(data.phase, :, :, :, 1); mag=view(data.mag, :, :, :, 1), weights=:romeo6)
     end
     return romeovoxelquality(data.phase; TEs=data.TEs, mag=data.mag, weights=:romeo6)
+end
+
+# Smooth the voxelquality map before thresholding it into the binary mask.
+#
+# :xyz smooths the whole volume in 3-D; :xy smooths each slice in-plane only. On an
+# anisotropic protocol (e.g. 6.875 x 6.875 x 1.5 mm, where 2 mm is 1.33 slices but only
+# 0.29 in-plane voxels) the two give materially different masks.
+#
+# :xy zeroes the through-slice sigma AND restricts the smoother to
+# dims 1:2. The two are equivalent, not belt-and-braces: getboxsizes(0, n) gives
+# wideal = sqrt(12*0/n + 1) = 1, hence wl = 1 and m = n, so every one of the n boxes has
+# width 1; gaussiansmooth3d! skips any box with `bsize < 3`, so a zero sigma is exactly
+# "leave this axis alone". Passing dims=1:2 as well makes the intent explicit at the call
+# site instead of resting on that box-size arithmetic.
+function smooth_voxelquality(vq, sigma_vox, smooth_dims)
+    if smooth_dims == :xyz
+        return gaussiansmooth3d(vq, sigma_vox)
+    elseif smooth_dims == :xy
+        return gaussiansmooth3d(vq, [sigma_vox[1], sigma_vox[2], 0]; dims=1:2)
+    end
+    error("phase_mask_smooth_dims must be :xyz or :xy, got $smooth_dims")
 end
 
 """
