@@ -59,6 +59,8 @@ end
 * `mag_sens_source` selects the input for the sensitivity estimation. `:echo1` (default) estimates the bias field from the first magnitude echo; `:rss` estimates it from the combined magnitude (root-sum-of-squares for the default `mag_combine=:SNR`).
 
 * `viewer_dir` is the folder into which the CLEAR-SWI Viewer recompute inputs are written (in addition to the regular outputs). When set, four extra files are saved there: `aspireM` (the 4D per-echo input magnitude), `filtered_phase` (the unwrapped + echo-combined + high-pass-filtered field that feeds the phase mask), and the `combined_mag` / `sensitivity_corrected_mag` pair (their ratio lets the viewer recover the sensitivity field). These bare stems are the names the viewer's classifier expects. If set to `nothing`, they are not written.
+
+* `phase_combine` selects the per-echo weighting used when the echoes are combined into the B0-like field (`MriResearchTools.calculateB0_unwrapped`). `:phase_snr` (default) weights by `mag * TE`. `:phase_var` weights by `mag^2 * TE^2`, which is the inverse-variance (minimum-variance / MLE) weighting for a field estimate under Gaussian phase noise with `sigma_phase = 1/SNR`. `:average`, `:TEs`, `:mag` and `:simulated_mag` are also accepted, see `get_B0_phase_weighting`.
 """
 struct Options
     mag_combine
@@ -76,9 +78,10 @@ struct Options
     phase_mask::Symbol
     mag_sens_source::Symbol
     viewer_dir::Union{AbstractString, Nothing}
+    phase_combine::Symbol
 end
-function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:robustmask, mag_sens_source=:echo1, viewer_dir=nothing)
-    Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source, viewer_dir)
+function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:robustmask, mag_sens_source=:echo1, viewer_dir=nothing, phase_combine=:phase_snr)
+    Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source, viewer_dir, phase_combine)
 end
 
 """

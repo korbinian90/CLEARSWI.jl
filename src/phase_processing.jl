@@ -212,7 +212,7 @@ function laplacian_combine(data, options, mask, save)
         smoothed = gaussiansmooth3d(unwrapped[:,:,:,iEco], options.phase_hp_sigma; mask, dims=1:3)
         unwrapped[:,:,:,iEco] .-= smoothed
     end
-    combined = combine_phase(unwrapped, data.mag, TEs)
+    combined = combine_phase(unwrapped, data.mag, TEs; type=options.phase_combine)
     save(unwrapped, "filteredphase")
     save(combined, "combinedphase")
     return combined
@@ -229,7 +229,7 @@ function laplacianslice_combine(data, options, mask, save)
         smoothed = gaussiansmooth3d(unwrapped[:,:,iSlc,iEco], options.phase_hp_sigma; mask=view(mask, :, :, iSlc), dims=1:2)
         unwrapped[:,:,iSlc,iEco] .-= smoothed
     end
-    combined = combine_phase(unwrapped, data.mag, TEs)
+    combined = combine_phase(unwrapped, data.mag, TEs; type=options.phase_combine)
     save(lapunwrapped, "lapunwrapped")
     save(unwrapped, "unwrappedphase")
     save(combined, "combinedphase")
@@ -241,7 +241,7 @@ function romeo_combine(data, options, mask, save)
     unwrapped = romeo(data.phase; data.mag, TEs)#, mask = mask)
     save(unwrapped, "unwrappedphase")
 
-    combined = combine_phase(unwrapped, data.mag, TEs)
+    combined = combine_phase(unwrapped, data.mag, TEs; type=options.phase_combine)
     save(combined, "combinedphase")
 
     combined .-= gaussiansmooth3d(combined, options.phase_hp_sigma; mask, dims=1:2)
@@ -250,7 +250,7 @@ function romeo_combine(data, options, mask, save)
 end
 
 # returns B0 in [Hz] if TEs in [ms]
-combine_phase(unwrapped::AbstractArray{T,3}, mag, TEs) where T = copy(unwrapped) # one echo
-function combine_phase(unwrapped::AbstractArray{T,4}, mag, TEs) where T
-    return calculateB0_unwrapped(unwrapped, mag, TEs)
+combine_phase(unwrapped::AbstractArray{T,3}, mag, TEs; type=:phase_snr) where T = copy(unwrapped) # one echo
+function combine_phase(unwrapped::AbstractArray{T,4}, mag, TEs; type=:phase_snr) where T
+    return calculateB0_unwrapped(unwrapped, mag, TEs, type)
 end
