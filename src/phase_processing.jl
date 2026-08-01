@@ -2,9 +2,28 @@ function getswiphase(data, options)
     mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
     combined = getcombinedphase(data, options, mask)
-    # Viewer recompute input: the unwrapped + echo-combined + high-pass-filtered field
-    # that the tanh mask is built from. Saved before createphasemask! mutates it in place.
+    # Viewer recompute inputs. With phase_mask=:voxelquality the tanh mask is
+    # `(1 + tanh(1 - field/m))/2`, and `m` is a weighted median of |field| over `mask`,
+    # weighted by `weights` -- a whole-volume reduction, which a voxelwise consumer is
+    # allowed to run itself, but only if it has all three arrays. So export the field,
+    # the weights and the mask, not just the field.
+    #
+    #   filtered_phase  the unwrapped + echo-combined + high-pass-filtered field. Saved
+    #                   before createphasemask! mutates it in place.
+    #   voxelquality    `weights`, the RAW clamped ROMEO voxelquality. This is the tanh
+    #                   median's weight, and it is deliberately NOT the smoothed map the
+    #                   mask is thresholded from -- exporting the smoothed one would give a
+    #                   consumer a different scale. Not written when there are no weights
+    #                   (phase_mask=:robustmask).
+    #   estimator_mask  `mask`, the 0.40 threshold of the 2 mm-smoothed voxelquality, or the
+    #                   robustmask. It is the support of the median AND the high-pass seed.
     savenii_out(combined, "filtered_phase", options.viewer_dir, data.header)
+    if weights !== nothing
+        savenii_out(weights, "voxelquality", options.viewer_dir, data.header)
+    end
+    # Float32, not the BitArray: savenii needs a numeric element type, and a consumer
+    # reading it as 0/1 floats needs no type handling of its own.
+    savenii_out(Float32.(mask), "estimator_mask", options.viewer_dir, data.header)
     swiphase = createphasemask!(combined, mask, options.phase_scaling_type, options.phase_scaling_strength; weights=weights)
     savenii(swiphase, "swiphase", options.writesteps, data.header)
     return swiphase
