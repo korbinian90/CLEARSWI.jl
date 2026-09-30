@@ -113,15 +113,35 @@ const WEIGHTED_MEDIAN_CALIB = 0.785
 function weighted_median(x::AbstractVector, w::AbstractVector)
     p = sortperm(x)
     xs = x[p]; ws = w[p]
-    total = sum(ws)
+    # Float64 whatever the weights: a Float32 sum stops growing at 2^24, beyond which
+    # the half-total is never reached on a large mask
+    total = sum(Float64, ws)
     total <= 0 && return median(x)
     half = total / 2
-    acc = zero(eltype(ws))
+    acc = 0.0
     @inbounds for i in eachindex(xs)
         acc += ws[i]
         acc >= half && return xs[i]
     end
     return xs[end]
+end
+
+# The raw tanh scale, before the strength is applied
+function tanh_scale(swiphase, mask, weights)
+    weights === nothing && return median(swiphase[mask .& (swiphase .> 0)])
+    # Robust, scale-equivariant tanh scale: voxelquality-weighted median of |phase|.
+    # Veins, border, out-of-brain and pathology are all low voxelquality, so they are
+    # softly down-weighted; m reflects only trustworthy tissue and stays stable
+    # regardless of the exact mask extent. Because it scales linearly with the phase,
+    # the strength parameter sets a consistent vein contrast for any phase scaling.
+    #
+    # `mask` is essential here. Without it the selection is the whole volume wherever
+    # voxelquality happens to be non-zero, which measured 78% out-of-brain on one 3T
+    # case and 50% on another. That made the estimate depend on how much air happened
+    # to be in the FOV, destroying exactly the mask-independence the weighting exists
+    # to provide.
+    sel = mask .& isfinite.(swiphase) .& isfinite.(weights) .& (weights .> 0)
+    return weighted_median(abs.(swiphase[sel]), weights[sel]) / WEIGHTED_MEDIAN_CALIB
 end
 
 function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_strength; weights=nothing)
@@ -136,24 +156,9 @@ function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_stre
     end
 
     if phase_scaling_type == :tanh
-        if weights === nothing
-            m = median(swiphase[mask .& (swiphase .> 0)])
-        else
-            # Robust, scale-equivariant tanh scale: voxelquality-weighted median of |phase|.
-            # Veins, border, out-of-brain and pathology are all low voxelquality, so they are
-            # softly down-weighted; m reflects only trustworthy tissue and stays stable
-            # regardless of the exact mask extent. Because it scales linearly with the phase,
-            # the strength parameter sets a consistent vein contrast for any phase scaling.
-            #
-            # `mask` is essential here. Without it the selection is the whole volume wherever
-            # voxelquality happens to be non-zero, which measured 78% out-of-brain on one 3T
-            # case and 50% on another. That made the estimate depend on how much air happened
-            # to be in the FOV, destroying exactly the mask-independence the weighting exists
-            # to provide.
-            sel = mask .& isfinite.(swiphase) .& isfinite.(weights) .& (weights .> 0)
-            m = weighted_median(abs.(swiphase[sel]), weights[sel]) / WEIGHTED_MEDIAN_CALIB
-        end
-        m *= 10 / phase_scaling_strength
+        # one assignment: a variable the closure captures and that is assigned
+        # twice would have no static type
+        m = tanh_scale(swiphase, mask, weights) * (10 / phase_scaling_strength)
         f(x) = (1 + tanh(1 - x/m)) / 2
         swiphase .= f.(swiphase)
 
