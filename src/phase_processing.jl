@@ -155,12 +155,18 @@ function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_stre
         phase_scaling_type = :tanh
     end
 
-    if phase_scaling_type == :tanh
+    if phase_scaling_type in (:tanh, :symmetrictanh)
+        symmetric = phase_scaling_type == :symmetrictanh
         # one assignment: a variable the closure captures and that is assigned
         # twice would have no static type
-        m = tanh_scale(swiphase, mask, weights) * (10 / phase_scaling_strength)
+        m = tanh_scale(symmetric ? abs.(swiphase) : swiphase, mask, weights) * (10 / phase_scaling_strength)
         f(x) = (1 + tanh(1 - x/m)) / 2
-        swiphase .= f.(swiphase)
+        if symmetric
+            # the darkening of the positive and the negative tanh added: both phase signs darken
+            swiphase .= f.(swiphase) .+ f.(.-swiphase) .- 1
+        else
+            swiphase .= f.(swiphase)
+        end
 
     elseif phase_scaling_type == :positive
         swiphase[.!pos] .= 1

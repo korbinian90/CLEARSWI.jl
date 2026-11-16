@@ -31,6 +31,7 @@ options = [
     Options(phase_hp_sigma=[6,6,3])
     Options(phase_scaling_type=:positive)
     Options(phase_scaling_type=:negativetanh)
+    Options(phase_scaling_type=:symmetrictanh)
     Options(phase_scaling_type=:negative)
     Options(phase_scaling_type=:triangular)
     Options(phase_scaling_strength=6)

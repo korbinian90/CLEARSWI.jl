@@ -44,7 +44,7 @@ end
 
 * The `phase_hp_sigma` is used for high-pass filtering and is given in voxel for the [x,y,z]-dimension.  
 
-* `phase_scaling_type` is the scaling function to create the phase mask and can be `:tanh` or `:negativetanh` for sigmoidal filtering, or `:positive`, `:negative`, and `:triangular` for traditional SWI application.
+* `phase_scaling_type` is the scaling function to create the phase mask and can be `:tanh` or `:negativetanh` for sigmoidal filtering, `:symmetrictanh` to darken both phase signs (the darkening of `:tanh` and `:negativetanh` added), or `:positive`, `:negative`, and `:triangular` for traditional SWI application.
 
 * `phase_scaling_strength` adjusts the strength of the created phase mask. A higher `phase_scaling_strength` is a stronger phase appearance. With a traditional SWI `phase_scaling_type` it corresponds to the power or number of phase mask multiplications.
 

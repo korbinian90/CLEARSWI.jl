@@ -63,7 +63,7 @@ function getargs(args::AbstractVector, version)
             nargs = '+'
             default = ["[4,4,0]"]
         "--phase-scaling-type"
-            help = """tanh | negativetanh | positive | negative | triangular
+            help = """tanh | negativetanh | symmetrictanh | positive | negative | triangular
                 Select the type of phase scaling. positive or negative with a
                 strength of 3-6 is used in standard SWI."""
             default = "tanh"
