@@ -147,6 +147,9 @@ end
 function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_strength; weights=nothing)
     if weights === nothing
         swiphase[.!mask] .= 0
+    else
+        # the masked smoothing leaves lines without mask voxels non-finite
+        swiphase[.!isfinite.(swiphase)] .= 0
     end
     pos = swiphase .> 0
 

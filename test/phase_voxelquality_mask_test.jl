@@ -53,3 +53,10 @@ swi_rm = calculateSWI(data, Options(phase_unwrap=:laplacian, phase_mask=:robustm
 @test all(isfinite, swi_rm)
 @test size(swi_vq) == size(swi_rm)
 @test swi_vq != swi_rm                       # the mask choice must affect the result
+
+# --- a noise slice leaves lines without mask voxels; the SWI must stay finite --
+phase_noise = copy(Float32.(phase_nii))
+noise_slice = view(phase_noise, :, :, size(phase_noise, 3), :)
+noise_slice .= reshape(Float32.(2pi .* mod.(43758.5453 .* sin.(12.9898 .* (1:length(noise_slice))), 1) .- pi), size(noise_slice))
+data_noise = Data(Float32.(mag_nii), phase_noise, hdr, TEs)
+@test all(isfinite, calculateSWI(data_noise, Options(phase_unwrap=:romeo, phase_mask=:voxelquality)))
