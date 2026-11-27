@@ -130,8 +130,8 @@ function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
     swi = calculateSWI(data, options)
     mip = createIntensityProjection(swi, minimum, parse(Int, settings["mip-slices"]))
 
-    CLEARSWI.savenii_out(swi, filename, writedir, hdr)
-    CLEARSWI.savenii_out(mip, "mip", writedir, hdr)
+    savenii(swi, filename, writedir, hdr)
+    savenii(mip, "mip", writedir, hdr)
 
     return 0
 end
