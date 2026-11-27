@@ -75,3 +75,8 @@ for i in eachindex(s), j in 1:(i-1)
         @show (i,j)
     end
 end
+
+# :average => echoes averages the selected echoes; a single echo is returned as is
+mag_avg = reshape(Float64.(1:2*2*1*5), 2, 2, 1, 5)
+@test CLEARSWI.combine_echoes_swi(mag_avg, 1:5, :average => 2:3) == (mag_avg[:,:,:,2] .+ mag_avg[:,:,:,3]) ./ 2
+@test CLEARSWI.combine_echoes_swi(mag_avg, 1:5, :average => 2) == mag_avg[:,:,:,2]

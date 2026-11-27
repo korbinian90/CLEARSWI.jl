@@ -66,7 +66,8 @@ function combine_echoes_swi(mag, TEs, type)
         elseif type == :echo
             return mag[:,:,:,para]
         elseif type == :average
-            return dropdims(sum(mag[:,:,:,para]; dims=4); dims=4) ./ size(mag, 4)
+            sel = mag[:,:,:,para]
+            return ndims(sel) == 3 ? sel : dropdims(sum(sel; dims=4); dims=4) ./ size(sel, 4)
         end
     end
     throw("ERROR: $type not defined for combination of echoes!")
