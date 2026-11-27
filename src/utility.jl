@@ -95,7 +95,7 @@ are written as `Float32`. The processing runs in `Float64` where it happens to
 promote (softplus quantile, B0 combination), but the stored outputs are display
 products that don't need it; `Float32` halves the file size. Masks and integer
 maps pass through unchanged. Like
-[`savenii`](@ref) this is a no-op when `writedir` is `nothing`, so the `Float32`
+`savenii` this is a no-op when `writedir` is `nothing`, so the `Float32`
 copy is only made when a file is actually written.
 """
 savenii_out(image, name, writedir, header=nothing) =
