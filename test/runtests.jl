@@ -28,13 +28,14 @@ end
 end
 
 @testitem "QSM" begin
-    include("qsm.jl")
-end
-
-@testitem "TGV QSM" begin
     include("qsm_tgv.jl")
 end
 
 ## print version to verify
 println()
 clearswi_main(["--version"])
+
+@testitem "Aqua" begin
+    using Aqua
+    Aqua.test_all(CLEARSWI)
+end

@@ -1,12 +1,13 @@
-# version defaults to the package version from Project.toml (single source of truth), so
-# the CLI --version banner and the settings_clearswi.txt provenance line cannot drift.
-function CLEARSWI.clearswi_main(args; version=string(pkgversion(CLEARSWI)))
+function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
     settings = getargs(args, version)
     if isnothing(settings) return end
     
     writedir = settings["output"]
     filename = "clearswi"
-    if occursin(r"\.nii$", writedir)
+    # ".nii.gz" as well as ".nii", which is what romeo has always accepted here.
+    # Matching only ".nii$" meant "-o out.nii.gz" was taken for a directory name
+    # and produced out.nii.gz/clearswi.nii.
+    if endswith(writedir, ".nii") || endswith(writedir, ".nii.gz")
         filename = basename(writedir)
         writedir = dirname(writedir)
     end
@@ -17,8 +18,6 @@ function CLEARSWI.clearswi_main(args; version=string(pkgversion(CLEARSWI)))
 
     mkpath(writedir)
     if !isnothing(settings["writesteps"]) mkpath(settings["writesteps"]) end
-
-    saveconfiguration(writedir, settings, args, version)
 
     mag = readmag(settings["magnitude"]; mmap=!settings["no-mmap"])
     hdr = CLEARSWI.MriResearchTools.header(mag)
@@ -38,9 +37,9 @@ function CLEARSWI.clearswi_main(args; version=string(pkgversion(CLEARSWI)))
         getechoes(settings, neco)
     catch y
         if isa(y, BoundsError)
-            error("echoes=$(join(settings["unwrap-echoes"], " ")): specified echo out of range! Number of echoes is $neco")
+            error("echoes=$(join(settings["echoes"], " ")): specified echo out of range! Number of echoes is $neco")
         else
-            error("echoes=$(join(settings["unwrap-echoes"], " ")) wrongly formatted!")
+            error("echoes=$(join(settings["echoes"], " ")) wrongly formatted!")
         end
     end
     settings["verbose"] && println("Echoes are $echoes")
@@ -52,6 +51,14 @@ function CLEARSWI.clearswi_main(args; version=string(pkgversion(CLEARSWI)))
     if 1 < length(echoes) && length(echoes) != length(TEs)
         error("Number of chosen echoes is $(length(echoes)) ($neco in .nii data), but $(length(TEs)) TEs were specified!")
     end
+
+    # Written here rather than before loading, so the record holds the resolved
+    # echo times and echo count instead of only the raw arguments, and so the
+    # citation list can depend on them.
+    settings["resolved-echo-times"] = TEs
+    settings["resolved-echoes"] = echoes
+    settings["number-of-echoes"] = neco
+    saveconfiguration(writedir, settings, args, version)
     
     echoes = getechoes(settings, neco)
     if echoes != 1:neco
@@ -93,7 +100,8 @@ function CLEARSWI.clearswi_main(args; version=string(pkgversion(CLEARSWI)))
                         error("The setting for mag-softplus-scaling is not valid: $(settings["mag-softplus-scaling"])")
                     end
     phase_unwrap = Symbol(settings["unwrapping-algorithm"])
-    phase_hp_sigma = eval(Meta.parse(join(settings["filter-size"], " ")))
+    phase_hp_sigma = MriResearchTools.ROMEO.parse_array(settings["filter-size"])
+    settings["filter-size"] = phase_hp_sigma
     phase_scaling_type = Symbol(settings["phase-scaling-type"])
     phase_scaling_strength = try parse(Int, settings["phase-scaling-strength"]) catch; parse(Float32, settings["phase-scaling-strength"]) end
     writesteps = settings["writesteps"]
