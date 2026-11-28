@@ -2,13 +2,10 @@ function getswiphase(data, options)
     mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
     combined = getcombinedphase(data, options, mask)
-    if weights !== nothing
-        # the masked high pass is 0/0 in lines without mask voxels; 0 is the neutral
-        # field, as outside the mask under :robustmask. Before the viewer export, so
-        # the viewer recomputes from the field the SWI uses
-        combined[.!isfinite.(combined)] .= 0
-    end
-    # Viewer recompute inputs. With phase_mask=:voxelquality the tanh mask is
+    # the masked high pass is 0/0 in lines without mask voxels; 0 is the neutral field.
+    # Before the viewer export, so the viewer recomputes from the field the SWI uses
+    combined[.!isfinite.(combined)] .= 0
+    # Viewer recompute inputs. The tanh mask is
     # `(1 + tanh(1 - field/m))/2`, and `m` is a weighted median of |field| over `mask`,
     # weighted by `weights` -- a whole-volume reduction, which a voxelwise consumer is
     # allowed to run itself, but only if it has all three arrays. So export the field,
@@ -19,14 +16,12 @@ function getswiphase(data, options)
     #   voxelquality    `weights`, the RAW clamped ROMEO voxelquality. This is the tanh
     #                   median's weight, and it is deliberately NOT the smoothed map the
     #                   mask is thresholded from -- exporting the smoothed one would give a
-    #                   consumer a different scale. Not written when there are no weights
-    #                   (phase_mask=:robustmask).
+    #                   consumer a different scale. Under phase_mask=:robustmask it is the
+    #                   binary mask.
     #   estimator_mask  `mask`, the 0.40 threshold of the 2 mm-smoothed voxelquality, or the
     #                   robustmask. It is the support of the median AND the high-pass seed.
     savenii_out(combined, "filtered_phase", options.viewer_dir, data.header)
-    if weights !== nothing
-        savenii_out(weights, "voxelquality", options.viewer_dir, data.header)
-    end
+    savenii_out(weights, "voxelquality", options.viewer_dir, data.header)
     # Float32, not the BitArray: savenii needs a numeric element type, and a consumer
     # reading it as 0/1 floats needs no type handling of its own.
     savenii_out(Float32.(mask), "estimator_mask", options.viewer_dir, data.header)
@@ -39,7 +34,7 @@ end
 # `weights` is the continuous voxelquality used to weight the tanh-scale estimate in
 # createphasemask!: veins, border, out-of-brain and pathology are all low voxelquality,
 # so weighting by it makes the scale depend only on trustworthy tissue (no hard threshold).
-# :robustmask returns `weights = nothing`, which keeps the plain masked tanh scale.
+# :robustmask uses the binary mask as weights.
 function getphasemask(data, options; threshold=0.4)
     if options.phase_mask == :voxelquality
         vq = getvoxelquality(data)
@@ -53,7 +48,7 @@ function getphasemask(data, options; threshold=0.4)
         weights = clamp.(vq, 0, 1)
     elseif options.phase_mask == :robustmask
         mask = robustmask(view(data.mag,:,:,:,1))
-        weights = nothing
+        weights = Float64.(mask)
     else
         error("phase_mask must be :voxelquality or :robustmask, got $(options.phase_mask)")
     end
@@ -134,8 +129,7 @@ end
 
 # The raw tanh scale, before the strength is applied
 function tanh_scale(swiphase, mask, weights)
-    weights === nothing && return median(swiphase[mask .& (swiphase .> 0)])
-    # Robust, scale-equivariant tanh scale: voxelquality-weighted median of |phase|.
+    # Robust, scale-equivariant tanh scale: weighted median of |phase| inside the mask.
     # Veins, border, out-of-brain and pathology are all low voxelquality, so they are
     # softly down-weighted; m reflects only trustworthy tissue and stays stable
     # regardless of the exact mask extent. Because it scales linearly with the phase,
@@ -150,10 +144,7 @@ function tanh_scale(swiphase, mask, weights)
     return weighted_median(abs.(swiphase[sel]), weights[sel]) / WEIGHTED_MEDIAN_CALIB
 end
 
-function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_strength; weights=nothing)
-    if weights === nothing
-        swiphase[.!mask] .= 0
-    end
+function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_strength; weights=Float64.(mask))
     pos = swiphase .> 0
 
     if phase_scaling_type == :negativetanh
@@ -165,7 +156,7 @@ function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_stre
         symmetric = phase_scaling_type == :symmetrictanh
         # one assignment: a variable the closure captures and that is assigned
         # twice would have no static type
-        m = tanh_scale(symmetric ? abs.(swiphase) : swiphase, mask, weights) * (10 / phase_scaling_strength)
+        m = tanh_scale(swiphase, mask, weights) * (10 / phase_scaling_strength)
         f(x) = (1 + tanh(1 - x/m)) / 2
         if symmetric
             # the darkening of the positive and the negative tanh added: both phase signs darken

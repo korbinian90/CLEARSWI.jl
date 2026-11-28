@@ -1,10 +1,10 @@
 # Voxelquality masking: getphasemask(data, options) -> (mask, weights).
-#   * :robustmask (default): magnitude robustmask(mag[echo1]), weights = nothing,
-#     i.e. the phase outside the mask is zeroed and the tanh scale is the plain median.
+#   * :robustmask (default): magnitude robustmask(mag[echo1]), with the mask itself
+#     as binary weights.
 #   * :voxelquality: the ROMEO voxel quality map (weights=:romeo6) is
 #     smoothed with a 2 mm gaussian and thresholded (> 0.4) for the binary mask;
 #     the unsmoothed map, clamped to [0,1], is returned as continuous weights.
-# The weights drive the voxelquality-weighted median (weighted_median) that sets
+# The weights drive the weighted median (weighted_median) that sets
 # the tanh scale in createphasemask!, so low-quality voxels (veins, brain edge,
 # out-of-brain) are softly down-weighted instead of hard-thresholded.
 # The bundled fixture is used for the return contract and the run-through.
@@ -42,7 +42,7 @@ mask_vq, w_vq = CLEARSWI.getphasemask(data, Options(phase_mask=:voxelquality))
 
 mask_rm, w_rm = CLEARSWI.getphasemask(data, Options(phase_mask=:robustmask))
 @test eltype(mask_rm) == Bool
-@test w_rm === nothing                       # plain masked tanh scale for :robustmask
+@test w_rm == Float64.(mask_rm)              # binary weights for :robustmask
 
 @test_throws ErrorException CLEARSWI.getphasemask(data, Options(phase_mask=:unknown))
 
@@ -67,9 +67,8 @@ for pm in (:voxelquality, :robustmask)
     vd, ws = mktempdir(), mktempdir()
     calculateSWI(data_noise, Options(phase_unwrap=:romeo, phase_mask=pm, viewer_dir=vd, writesteps=ws))
     field = readout(vd, "filtered_phase")
-    pm == :voxelquality && @test all(isfinite, field)   # :robustmask zeroes outside the mask itself
-    @test isfile(joinpath(vd, "voxelquality.nii")) == (pm == :voxelquality)
-    weights = pm == :voxelquality ? readout(vd, "voxelquality") : nothing
+    @test all(isfinite, field)
+    weights = readout(vd, "voxelquality")
     estimator_mask = readout(vd, "estimator_mask") .> 0
     recomputed = CLEARSWI.createphasemask!(field, estimator_mask, :tanh, Options().phase_scaling_strength; weights)
     @test recomputed ≈ readout(ws, "swiphase") rtol=1e-5
