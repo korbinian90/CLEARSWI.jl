@@ -80,3 +80,16 @@ end
 mag_avg = reshape(Float64.(1:2*2*1*5), 2, 2, 1, 5)
 @test CLEARSWI.combine_echoes_swi(mag_avg, 1:5, :average => 2:3) == (mag_avg[:,:,:,2] .+ mag_avg[:,:,:,3]) ./ 2
 @test CLEARSWI.combine_echoes_swi(mag_avg, 1:5, :average => 2) == mag_avg[:,:,:,2]
+
+# the classic scaling types take their rescaling quantiles from inside the mask
+x_in = collect(range(-3.0, 3.0; length=61))
+in_mask = [trues(61); falses(20)]
+# and stay in [0, 1] beyond the in-mask range, also for a non-integer strength
+for type in (:positive, :negative, :triangular), strength in (4, 4.5)
+    quiet = CLEARSWI.createphasemask!([x_in; zeros(20)], in_mask, type, strength)
+    noisy = CLEARSWI.createphasemask!([x_in; fill(50.0, 10); fill(-50.0, 10)], in_mask, type, strength)
+    @test quiet[1:61] == noisy[1:61]
+    @test all(0 .<= noisy .<= 1)
+end
+# a phase sign without in-mask voxels
+@test all(0 .<= CLEARSWI.createphasemask!([1.0, 2.0, 3.0, 4.0, -1.0, -2.0], [trues(4); falses(2)], :triangular, 4) .<= 1)

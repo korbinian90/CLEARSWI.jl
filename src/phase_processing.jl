@@ -144,6 +144,16 @@ function tanh_scale(swiphase, mask, weights)
     return weighted_median(abs.(swiphase[sel]), weights[sel]) / WEIGHTED_MEDIAN_CALIB
 end
 
+# Rescales the phase of one sign so that its 1% and 99% quantiles inside the mask, as for
+# the tanh scale, map to a and b. Clamped to [0, 1], so voxels beyond the in-mask range
+# (air, tails) stay in the range of the phase mask. Without in-mask voxels of that sign,
+# the quantiles come from all of them.
+function rescale_in_mask(phase, mask, a, b)
+    isempty(phase) && return phase
+    any(mask) || (mask = trues(size(phase)))
+    return clamp.(robustrescale(phase, a, b; mask), 0, 1)
+end
+
 function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_strength; weights=Float64.(mask))
     pos = swiphase .> 0
 
@@ -167,15 +177,15 @@ function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_stre
 
     elseif phase_scaling_type == :positive
         swiphase[.!pos] .= 1
-        swiphase[pos] .= robustrescale(swiphase[pos], 1, 0) .^ phase_scaling_strength
+        swiphase[pos] .= rescale_in_mask(swiphase[pos], mask[pos], 1, 0) .^ phase_scaling_strength
 
     elseif phase_scaling_type == :negative
         swiphase[pos] .= 1
-        swiphase[.!pos] .= robustrescale(swiphase[.!pos], 0, 1) .^ phase_scaling_strength
+        swiphase[.!pos] .= rescale_in_mask(swiphase[.!pos], mask[.!pos], 0, 1) .^ phase_scaling_strength
 
     elseif phase_scaling_type == :triangular
-        swiphase[pos] .= robustrescale(swiphase[pos], 1, 0) .^ phase_scaling_strength
-        swiphase[.!pos] .= robustrescale(swiphase[.!pos], 0, 1) .^ phase_scaling_strength
+        swiphase[pos] .= rescale_in_mask(swiphase[pos], mask[pos], 1, 0) .^ phase_scaling_strength
+        swiphase[.!pos] .= rescale_in_mask(swiphase[.!pos], mask[.!pos], 0, 1) .^ phase_scaling_strength
 
     else
         error("$phase_scaling_type not defined for SWI")
