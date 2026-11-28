@@ -60,3 +60,17 @@ noise_slice = view(phase_noise, :, :, size(phase_noise, 3), :)
 noise_slice .= reshape(Float32.(2pi .* mod.(43758.5453 .* sin.(12.9898 .* (1:length(noise_slice))), 1) .- pi), size(noise_slice))
 data_noise = Data(Float32.(mag_nii), phase_noise, hdr, TEs)
 @test all(isfinite, calculateSWI(data_noise, Options(phase_unwrap=:romeo, phase_mask=:voxelquality)))
+
+# --- viewer_dir: the exports reproduce the pipeline's phase mask ------------
+readout(dir, name) = Float64.(CLEARSWI.MriResearchTools.niread(joinpath(dir, "$name.nii")))
+for pm in (:voxelquality, :robustmask)
+    vd, ws = mktempdir(), mktempdir()
+    calculateSWI(data_noise, Options(phase_unwrap=:romeo, phase_mask=pm, viewer_dir=vd, writesteps=ws))
+    field = readout(vd, "filtered_phase")
+    pm == :voxelquality && @test all(isfinite, field)   # :robustmask zeroes outside the mask itself
+    @test isfile(joinpath(vd, "voxelquality.nii")) == (pm == :voxelquality)
+    weights = pm == :voxelquality ? readout(vd, "voxelquality") : nothing
+    estimator_mask = readout(vd, "estimator_mask") .> 0
+    recomputed = CLEARSWI.createphasemask!(field, estimator_mask, :tanh, Options().phase_scaling_strength; weights)
+    @test recomputed ≈ readout(ws, "swiphase") rtol=1e-5
+end

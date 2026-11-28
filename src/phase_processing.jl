@@ -2,6 +2,12 @@ function getswiphase(data, options)
     mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
     combined = getcombinedphase(data, options, mask)
+    if weights !== nothing
+        # the masked high pass is 0/0 in lines without mask voxels; 0 is the neutral
+        # field, as outside the mask under :robustmask. Before the viewer export, so
+        # the viewer recomputes from the field the SWI uses
+        combined[.!isfinite.(combined)] .= 0
+    end
     # Viewer recompute inputs. With phase_mask=:voxelquality the tanh mask is
     # `(1 + tanh(1 - field/m))/2`, and `m` is a weighted median of |field| over `mask`,
     # weighted by `weights` -- a whole-volume reduction, which a voxelwise consumer is
@@ -147,9 +153,6 @@ end
 function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_strength; weights=nothing)
     if weights === nothing
         swiphase[.!mask] .= 0
-    else
-        # the masked smoothing leaves lines without mask voxels non-finite
-        swiphase[.!isfinite.(swiphase)] .= 0
     end
     pos = swiphase .> 0
 
