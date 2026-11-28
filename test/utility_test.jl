@@ -28,7 +28,7 @@ qsm: false
 qsm_mask: nothing
 gpu: nothing
 phase_unwrap_kernel: dct
-phase_mask: robustmask
+phase_mask: voxelquality
 mag_sens_source: echo1
 viewer_dir: nothing
 phase_combine: phase_snr

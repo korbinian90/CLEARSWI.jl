@@ -1,7 +1,7 @@
 # Voxelquality masking: getphasemask(data, options) -> (mask, weights).
-#   * :robustmask (default): magnitude robustmask(mag[echo1]), with the mask itself
+#   * :robustmask: magnitude robustmask(mag[echo1]), with the mask itself
 #     as binary weights.
-#   * :voxelquality: the ROMEO voxel quality map (weights=:romeo6) is
+#   * :voxelquality (default): the ROMEO voxel quality map (weights=:romeo6) is
 #     smoothed with a 2 mm gaussian and thresholded (> 0.4) for the binary mask;
 #     the unsmoothed map, clamped to [0,1], is returned as continuous weights.
 # The weights drive the weighted median (weighted_median) that sets
@@ -12,8 +12,8 @@
 using Statistics: median
 
 # --- Options default + round-trip -----------------------------------------
-@test Options().phase_mask == :robustmask
-@test Options(phase_mask=:voxelquality).phase_mask == :voxelquality
+@test Options().phase_mask == :voxelquality
+@test Options(phase_mask=:robustmask).phase_mask == :robustmask
 
 # --- weighted_median unit tests --------------------------------------------
 # weighted_median is the *lower* weighted median: it returns an actual element
