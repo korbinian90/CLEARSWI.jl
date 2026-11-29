@@ -171,7 +171,8 @@ usage: clearswi.jl [-m MAGNITUDE] [-p PHASE] [-o OUTPUT]
                    [--fix-ge-phase] [--writesteps WRITESTEPS] [-v]
                    [--version] [-h]
 
-1.7.1
+Research use only. Not a medical device. Not intended for diagnosis,
+treatment or clinical decisions.
 
 optional arguments:
   -m, --magnitude MAGNITUDE
