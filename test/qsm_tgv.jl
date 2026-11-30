@@ -15,11 +15,6 @@ data = Data(mag_nii, phase_nii, hdr, TEs)
 qsm_run = calculateSWI(data, Options(qsm=true))
 @test qsm_run != calculateSWI(data)
 @test size(qsm_run) == size(mag_nii)[1:3]
-
-# `high_pass_qsm` subtracts `gaussiansmooth3d(qsm, [4,4,0]; mask, dims=1:2)` from
-# the whole array, and the masked smoother returns NaN wherever an in-plane
-# window contains no masked voxel at all (0/0). getswiphase sets these to 0,
-# the neutral field, before the phase mask is built.
 @test all(isfinite, qsm_run)
 
 # a pre-calculated QSM supplied as the phase input

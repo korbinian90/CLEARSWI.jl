@@ -112,18 +112,13 @@ function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
         qsm_mask = nothing
     end
 
-    # CLEAR-SWI Viewer recompute inputs are written to the output directory alongside the
-    # regular outputs whenever --writesteps is set (writesteps itself keeps its full
-    # diagnostic dump). viewer_dir triggers the extra saves inside calculateSWI.
     viewer_dir = isnothing(writesteps) ? nothing : writedir
 
     options = Options(;mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask=qsm_mask, viewer_dir)
 
     if !isnothing(viewer_dir)
-        # aspireM: the 4D per-echo input magnitude (echoes actually used).
         CLEARSWI.savenii_out(data.mag, "aspireM", viewer_dir, hdr)
-        # settings_swi.txt marks writedir as a CLEAR-SWI.jl folder for the viewer's classifier.
-        # Qualified: ClearswiApp also defines a 4-arg saveconfiguration (see argparse.jl).
+        # the viewer recognizes the folder by settings_swi.txt
         CLEARSWI.saveconfiguration(options, writedir)
     end
 

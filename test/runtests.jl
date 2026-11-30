@@ -1,8 +1,7 @@
 using CLEARSWI
 using TestItemRunner
 
-# exclude repo copies nested in the package folder (e.g. .claude/worktrees) from test discovery;
-# matched relative to the package root, so a checkout that itself lives in such a folder still runs
+# skip nested copies of the repo
 const PKGROOT = dirname(@__DIR__)
 @run_package_tests filter=ti->!occursin(".claude", relpath(ti.filename, PKGROOT))
 

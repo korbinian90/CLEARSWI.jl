@@ -2,45 +2,24 @@ function getswiphase(data, options)
     mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
     combined = getcombinedphase(data, options, mask)
-    # the masked high pass is 0/0 in lines without mask voxels; 0 is the neutral field.
-    # Before the viewer export, so the viewer recomputes from the field the SWI uses
+    # the masked high pass is 0/0 in lines without mask voxels
     combined[.!isfinite.(combined)] .= 0
-    # Viewer recompute inputs. The tanh mask is
-    # `(1 + tanh(1 - field/m))/2`, and `m` is a weighted median of |field| over `mask`,
-    # weighted by `weights` -- a whole-volume reduction, which a voxelwise consumer is
-    # allowed to run itself, but only if it has all three arrays. So export the field,
-    # the weights and the mask, not just the field.
-    #
-    #   filtered_phase  the unwrapped + echo-combined + high-pass-filtered field. Saved
-    #                   before createphasemask! mutates it in place.
-    #   voxelquality    `weights`, the RAW clamped ROMEO voxelquality. This is the tanh
-    #                   median's weight, and it is deliberately NOT the smoothed map the
-    #                   mask is thresholded from -- exporting the smoothed one would give a
-    #                   consumer a different scale. Under phase_mask=:robustmask it is the
-    #                   binary mask.
-    #   estimator_mask  `mask`, the 0.40 threshold of the 2 mm-smoothed voxelquality, or the
-    #                   robustmask. It is the support of the median AND the high-pass seed.
+    # before createphasemask!, which overwrites combined
     savenii_out(combined, "filtered_phase", options.viewer_dir, data.header)
     savenii_out(weights, "voxelquality", options.viewer_dir, data.header)
-    # Float32, not the BitArray: savenii needs a numeric element type, and a consumer
-    # reading it as 0/1 floats needs no type handling of its own.
     savenii_out(Float32.(mask), "estimator_mask", options.viewer_dir, data.header)
     swiphase = createphasemask!(combined, mask, options.phase_scaling_type, options.phase_scaling_strength; weights=weights)
     savenii(swiphase, "swiphase", options.writesteps, data.header)
     return swiphase
 end
 
-# Returns (mask, weights). `mask` (binary) seeds the high-pass smoother as before.
-# `weights` is the continuous voxelquality used to weight the tanh-scale estimate in
-# createphasemask!: veins, border, out-of-brain and pathology are all low voxelquality,
-# so weighting by it makes the scale depend only on trustworthy tissue (no hard threshold).
-# :robustmask uses the binary mask as weights.
+# returns the binary mask for the high-pass filter and the weights for the tanh scale
 function getphasemask(data, options; threshold=0.4)
     if options.phase_mask == :voxelquality
         vq = getvoxelquality(data)
         vq[.!isfinite.(vq)] .= 0
         savenii(vq, "vq", options.writesteps, data.header)
-        sigma_vox = 2 ./ data.header.pixdim[2:4]   # 2 mm smoothing, expressed in voxels
+        sigma_vox = 2 ./ data.header.pixdim[2:4] # 2 mm in voxels
         smooth = smooth_voxelquality(vq, sigma_vox, options.phase_mask_smooth_dims)
         savenii(smooth, "smooth", options.writesteps, data.header)
         mask = smooth .> threshold
@@ -55,9 +34,7 @@ function getphasemask(data, options; threshold=0.4)
     return mask, weights
 end
 
-# ROMEO voxelquality from the first echo; multi-echo additionally uses the second
-# echo + TEs for the temporal term.
-# :romeo6 weights use the magnitude as well, removing ghosts better
+# :romeo6 also uses the magnitude, which removes ghosts better
 function getvoxelquality(data)
     if size(data.phase, 4) == 1
         return romeovoxelquality(view(data.phase, :, :, :, 1); mag=view(data.mag, :, :, :, 1), weights=:romeo6)
@@ -65,18 +42,6 @@ function getvoxelquality(data)
     return romeovoxelquality(data.phase; TEs=data.TEs, mag=data.mag, weights=:romeo6)
 end
 
-# Smooth the voxelquality map before thresholding it into the binary mask.
-#
-# :xyz smooths the whole volume in 3-D; :xy smooths each slice in-plane only. On an
-# anisotropic protocol (e.g. 6.875 x 6.875 x 1.5 mm, where 2 mm is 1.33 slices but only
-# 0.29 in-plane voxels) the two give materially different masks.
-#
-# :xy zeroes the through-slice sigma AND restricts the smoother to
-# dims 1:2. The two are equivalent, not belt-and-braces: getboxsizes(0, n) gives
-# wideal = sqrt(12*0/n + 1) = 1, hence wl = 1 and m = n, so every one of the n boxes has
-# width 1; gaussiansmooth3d! skips any box with `bsize < 3`, so a zero sigma is exactly
-# "leave this axis alone". Passing dims=1:2 as well makes the intent explicit at the call
-# site instead of resting on that box-size arithmetic.
 function smooth_voxelquality(vq, sigma_vox, smooth_dims)
     if smooth_dims == :xyz
         return gaussiansmooth3d(vq, sigma_vox)
@@ -86,36 +51,15 @@ function smooth_voxelquality(vq, sigma_vox, smooth_dims)
     error("phase_mask_smooth_dims must be :xyz or :xy, got $smooth_dims")
 end
 
-"""
-    WEIGHTED_MEDIAN_CALIB
-
-Calibration constant that puts the voxelquality-weighted tanh scale on the same footing as the
-plain positive median used up to v1.6.1, so that `phase_scaling_strength` keeps its meaning.
-
-The two estimators measure different statistics: the plain version takes the median of the
-POSITIVE field, the weighted version the vq-weighted median of `abs(field)`. Folding the
-negative half in makes the weighted statistic systematically smaller, so at equal strength it
-would over-saturate. Dividing by this constant restores comparable absolute contrast.
-
-The constant lives here rather than in the default `phase_scaling_strength` on purpose: a
-changed default would only help users who do not pass `strength` explicitly, whereas this
-keeps `strength=4` (and every other value) meaning what it meant before.
-
-Value is the median ratio over the three datasets currently available: 0.785 (7T),
-0.897 (3T), 0.709 (a second 3T dataset). The 0.709-0.897 spread is the OLD
-estimator's instability showing through, so no single constant can match it per dataset;
-expect roughly +-12% residual on `m`. Re-pin if a larger set becomes available.
-"""
+# empirical ratio of the weighted median of the absolute phase to the median of the
+# positive phase, keeps the meaning of phase_scaling_strength
 const WEIGHTED_MEDIAN_CALIB = 0.785
 
-# Weighted median: the value v at which the cumulative weight reaches half the total.
-# Robust (high breakdown) and scale-equivariant; falls back to the unweighted median
-# if no usable weights are given.
+# lower weighted median, the unweighted median if all weights are zero
 function weighted_median(x::AbstractVector, w::AbstractVector)
     p = sortperm(x)
     xs = x[p]; ws = w[p]
-    # Float64 whatever the weights: a Float32 sum stops growing at 2^24, beyond which
-    # the half-total is never reached on a large mask
+    # a Float32 sum stops growing at 2^24
     total = sum(Float64, ws)
     total <= 0 && return median(x)
     half = total / 2
@@ -127,27 +71,13 @@ function weighted_median(x::AbstractVector, w::AbstractVector)
     return xs[end]
 end
 
-# The raw tanh scale, before the strength is applied
+# weighted median of the absolute phase inside the mask
 function tanh_scale(swiphase, mask, weights)
-    # Robust, scale-equivariant tanh scale: weighted median of |phase| inside the mask.
-    # Veins, border, out-of-brain and pathology are all low voxelquality, so they are
-    # softly down-weighted; m reflects only trustworthy tissue and stays stable
-    # regardless of the exact mask extent. Because it scales linearly with the phase,
-    # the strength parameter sets a consistent vein contrast for any phase scaling.
-    #
-    # `mask` is essential here. Without it the selection is the whole volume wherever
-    # voxelquality happens to be non-zero, which measured 78% out-of-brain on one 3T
-    # case and 50% on another. That made the estimate depend on how much air happened
-    # to be in the FOV, destroying exactly the mask-independence the weighting exists
-    # to provide.
     sel = mask .& isfinite.(swiphase) .& isfinite.(weights) .& (weights .> 0)
     return weighted_median(abs.(swiphase[sel]), weights[sel]) / WEIGHTED_MEDIAN_CALIB
 end
 
-# Rescales the phase of one sign so that its 1% and 99% quantiles inside the mask, as for
-# the tanh scale, map to a and b. Clamped to [0, 1], so voxels beyond the in-mask range
-# (air, tails) stay in the range of the phase mask. Without in-mask voxels of that sign,
-# the quantiles come from all of them.
+# quantiles from inside the mask (if not empty), clamped to [0, 1] for voxels outside
 function rescale_in_mask(phase, mask, a, b)
     isempty(phase) && return phase
     any(mask) || (mask = trues(size(phase)))
@@ -164,12 +94,10 @@ function createphasemask!(swiphase, mask, phase_scaling_type, phase_scaling_stre
 
     if phase_scaling_type in (:tanh, :symmetrictanh)
         symmetric = phase_scaling_type == :symmetrictanh
-        # one assignment: a variable the closure captures and that is assigned
-        # twice would have no static type
+        # assigned only once, otherwise the closure boxes m
         m = tanh_scale(swiphase, mask, weights) * (10 / phase_scaling_strength)
         f(x) = (1 + tanh(1 - x/m)) / 2
         if symmetric
-            # the darkening of the positive and the negative tanh added: both phase signs darken
             swiphase .= f.(swiphase) .+ f.(.-swiphase) .- 1
         else
             swiphase .= f.(swiphase)
@@ -238,31 +166,21 @@ function high_pass_qsm(qsm, options, mask, save)
     return qsm
 end
 
-function _laplacian_unwrap_func(options)
-    kind = options.phase_unwrap_kernel
-    if kind === :dct
-        return p -> laplacianunwrap(p)
-    elseif kind === :fft
-        # TODO(z_weight): laplacianunwrap_fft defaults to z_weight=1 (isotropic z
-        # coupling), which over-weights the through-slice term for anisotropic
-        # thick-slice SWI. The geometry-optimal weight is (in-plane/slice spacing)^2
-        # = (pixdim_xy/pixdim_z)^2 (~0.06-0.16 for typical SWI; only the in-plane:z
-        # ratio matters, the operator scale cancels in the unwrap). To wire it up,
-        # thread pixdim from data.header into here and call laplacianunwrap_fft(p, zw).
-        # Irrelevant for the 2D :laplacianslice path (no through-slice term). Validate z_weight in
-        # {0, auto, 1} on real anisotropic data before changing the default.
-        return p -> laplacianunwrap_fft(p)
-    else
-        error("phase_unwrap_kernel must be :dct or :fft, got $kind")
+function getlaplacianunwrap(kernel)
+    if kernel == :dct
+        return laplacianunwrap
+    elseif kernel == :fft
+        return laplacianunwrap_fft # TODO z_weight for anisotropic voxels (3D only)
     end
+    error("phase_unwrap_kernel must be :dct or :fft, got $kernel")
 end
 
 function laplacian_combine(data, options, mask, save)
     TEs = to_dim(data.TEs, 4)
-    unwrap_func = _laplacian_unwrap_func(options)
+    unwrap = getlaplacianunwrap(options.phase_unwrap_kernel)
     unwrapped = similar(data.phase)
     for iEco in axes(data.phase, 4)
-        unwrapped[:,:,:,iEco] .= unwrap_func(view(data.phase,:,:,:,iEco))
+        unwrapped[:,:,:,iEco] .= unwrap(view(data.phase,:,:,:,iEco))
     end
     save(unwrapped, "unwrappedphase")
 
@@ -278,17 +196,14 @@ end
 
 function laplacianslice_combine(data, options, mask, save)
     TEs = to_dim(data.TEs, 4)
-    unwrap_func = _laplacian_unwrap_func(options)
+    unwrap = getlaplacianunwrap(options.phase_unwrap_kernel)
     unwrapped = similar(data.phase)
-    lapunwrapped = similar(data.phase)
     for iEco in axes(data.phase, 4), iSlc in axes(data.phase, 3)
-        unwrapped[:,:,iSlc,iEco] .= unwrap_func(view(data.phase,:,:,iSlc,iEco))
-        lapunwrapped[:,:,iSlc,iEco] .= unwrapped[:,:,iSlc,iEco]   # DIAG: pre-HP laplacian unwrap
-        smoothed = gaussiansmooth3d(unwrapped[:,:,iSlc,iEco], options.phase_hp_sigma; mask=view(mask, :, :, iSlc), dims=1:2)
+        unwrapped[:,:,iSlc,iEco] .= unwrap(view(data.phase,:,:,iSlc,iEco))
+        smoothed = gaussiansmooth3d(unwrapped[:,:,iSlc,iEco], options.phase_hp_sigma; mask=mask[:,:,iSlc], dims=1:2)
         unwrapped[:,:,iSlc,iEco] .-= smoothed
     end
     combined = combine_phase(unwrapped, data.mag, TEs; type=options.phase_combine)
-    save(lapunwrapped, "lapunwrapped")
     save(unwrapped, "unwrappedphase")
     save(combined, "combinedphase")
     return combined

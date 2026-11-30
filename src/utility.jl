@@ -25,7 +25,13 @@ end
                 phase_hp_sigma=[4,4,0],
                 phase_scaling_type=:tanh,
                 phase_scaling_strength=4,
-                writesteps=nothing)
+                writesteps=nothing,
+                phase_unwrap_kernel=:dct,
+                phase_mask=:voxelquality,
+                mag_sens_source=:echo1,
+                viewer_dir=nothing,
+                phase_combine=:phase_snr,
+                phase_mask_smooth_dims=:xyz)
 
 * `mag_combine` selects the echo combination for the magnitude. Options are 
     * `:SNR`
@@ -44,7 +50,7 @@ end
 
 * The `phase_hp_sigma` is used for high-pass filtering and is given in voxel for the [x,y,z]-dimension.  
 
-* `phase_scaling_type` is the scaling function to create the phase mask and can be `:tanh` or `:negativetanh` for sigmoidal filtering, `:symmetrictanh` to darken both phase signs (the darkening of `:tanh` and `:negativetanh` added), or `:positive`, `:negative`, and `:triangular` for traditional SWI application.
+* `phase_scaling_type` is the scaling function to create the phase mask and can be `:tanh` or `:negativetanh` for sigmoidal filtering, `:symmetrictanh` to darken both phase signs, or `:positive`, `:negative`, and `:triangular` for traditional SWI application.
 
 * `phase_scaling_strength` adjusts the strength of the created phase mask. A higher `phase_scaling_strength` is a stronger phase appearance. With a traditional SWI `phase_scaling_type` it corresponds to the power or number of phase mask multiplications.
 
@@ -52,17 +58,17 @@ end
 
 * Set `qsm` to true
 
-* `phase_unwrap_kernel` selects which Laplacian discretisation is used for `phase_unwrap=:laplacian` or `:laplacianslice`. `:dct` (default) uses MriResearchTools' Schofield-Zhu DCT formulation (mirror boundaries, continuous Laplacian); `:fft` uses a discrete 5-/7-point Laplacian stencil applied in k-space (periodic boundaries), following the Bilgic reference. On in-vivo data the two differ noticeably near brain boundaries. With `phase_unwrap=:laplacianslice` each slice is unwrapped in-plane with no through-slice coupling, whereas the 3D `:laplacian` path couples z isotropically (`z_weight=1`).
+* `phase_unwrap_kernel` is the kernel for `:laplacian` and `:laplacianslice` unwrapping, either `:dct` (mirror boundaries) or `:fft` (discrete Laplacian stencil with periodic boundaries)
 
-* `phase_mask` selects how the mask for the phase processing is generated. The binary mask seeds the high-pass filtering, and the weights drive the weighted median of the absolute phase inside the mask that sets the `:tanh`, `:negativetanh` and `:symmetrictanh` scaling. `:robustmask` uses the magnitude-based `robustmask(mag[echo1])` as the mask and as binary weights. `:voxelquality` (default) smooths the ROMEO voxel quality map (`weights=:romeo6`) with a 2 mm gaussian and thresholds it at 0.4 for the binary mask; the unsmoothed quality map, clamped to [0,1], serves as the weights. Low-quality voxels (veins, brain edge, out-of-brain, pathology) are thereby down-weighted and do not inflate the scale estimate. In both cases the phase outside the mask is not set to zero.
+* `phase_mask` selects the mask for the high-pass filter and the scaling of the phase mask. `:voxelquality` thresholds the smoothed ROMEO voxel quality map and weights the voxels by their quality for the `:tanh`, `:negativetanh` and `:symmetrictanh` scaling. `:robustmask` uses a mask from the first magnitude echo without additional weighting.
 
-* `mag_sens_source` selects the input for the sensitivity estimation. `:echo1` (default) estimates the bias field from the first magnitude echo; `:rss` estimates it from the combined magnitude (root-sum-of-squares for the default `mag_combine=:SNR`).
+* `mag_sens_source` is the input for the sensitivity estimation, either `:echo1` for the first echo or `:rss` for the combined magnitude (root-sum-of-squares for `mag_combine=:SNR`)
 
-* `viewer_dir` is the folder into which the CLEAR-SWI Viewer recompute inputs are written (in addition to the regular outputs). When set, six extra files are saved there: `aspireM` (the 4D per-echo input magnitude), `filtered_phase` (the unwrapped + echo-combined + high-pass-filtered field that feeds the phase mask), `voxelquality` and `estimator_mask` (the weights and the binary mask of the tanh scale estimate, see `phase_mask`; under `:robustmask` both are the binary mask), and the `combined_mag` / `sensitivity_corrected_mag` pair (their ratio lets the viewer recover the sensitivity field). These bare stems are the names the viewer's classifier expects. If set to `nothing`, they are not written.
+* Set `viewer_dir` to the path, where the inputs for the CLEAR-SWI Viewer should be saved (`filtered_phase`, `voxelquality`, `estimator_mask`, `combined_mag` and `sensitivity_corrected_mag`). The command line also saves `aspireM`, the magnitude of all used echoes.
 
-* `phase_combine` selects the per-echo weighting used when the echoes are combined into the B0-like field (`MriResearchTools.calculateB0_unwrapped`). `:phase_snr` (default) weights by `mag * TE`. `:phase_var` weights by `mag^2 * TE^2`, which is the inverse-variance (minimum-variance / MLE) weighting for a field estimate under Gaussian phase noise with `sigma_phase = 1/SNR`. `:average`, `:TEs`, `:mag` and `:simulated_mag` are also accepted, see `get_B0_phase_weighting`.
+* `phase_combine` selects the weighting for the echo combination of the phase: `:phase_snr` (`mag * TE`), `:phase_var` (`mag^2 * TE^2`), `:average`, `:TEs`, `:mag` or `:simulated_mag`
 
-* `phase_mask_smooth_dims` selects the dimensionality of the 2 mm gaussian that smooths the voxel quality map before it is thresholded into the binary mask (`phase_mask=:voxelquality` only; ignored for `:robustmask`). `:xyz` (default) smooths the volume in all three dimensions, as CLEAR-SWI always has. `:xy` smooths in-plane only, with no through-slice component, so each slice's mask is independent of its neighbours. On isotropic data the difference is small, but on a thick-slice protocol (e.g. 6.875 x 6.875 x 1.5 mm) 3D smoothing pulls in many more slices than 2D and the resulting masks genuinely differ. `:xyz` uses the through-slice information that is there.
+* `phase_mask_smooth_dims` selects if the voxel quality map for `phase_mask=:voxelquality` is smoothed in 3D (`:xyz`) or slicewise (`:xy`)
 """
 struct Options
     mag_combine
@@ -87,17 +93,7 @@ function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_
     Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source, viewer_dir, phase_combine, phase_mask_smooth_dims)
 end
 
-"""
-    savenii_out(image, name, writedir, header=nothing)
-
-Save an image result the way CLEAR-SWI stores its outputs: floating-point images
-are written as `Float32`. The processing runs in `Float64` where it happens to
-promote (softplus quantile, B0 combination), but the stored outputs are display
-products that don't need it; `Float32` halves the file size. Masks and integer
-maps pass through unchanged. Like
-`savenii` this is a no-op when `writedir` is `nothing`, so the `Float32`
-copy is only made when a file is actually written.
-"""
+# saves floating point images as Float32
 savenii_out(image, name, writedir, header=nothing) =
     isnothing(writedir) ? nothing : savenii(_store_f32(image), name, writedir, header)
 _store_f32(x::AbstractArray{Float32}) = x

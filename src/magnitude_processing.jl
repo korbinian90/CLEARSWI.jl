@@ -3,9 +3,7 @@ function getswimag(data, options)
     savenii(combined_mag, "combined_mag", options.writesteps, data.header)
     savenii_out(combined_mag, "combined_mag", options.viewer_dir, data.header)
     swimag = sensitivity_correction(combined_mag, data, options)
-    # Viewer recompute pair: export combined_mag (pre-correction) and the corrected mag
-    # (post-correction, pre-softplus) regardless of the softplus setting, so the viewer
-    # can always recover the sensitivity field from their ratio.
+    # before softplus, the viewer needs the ratio to combined_mag
     savenii_out(swimag, "sensitivity_corrected_mag", options.viewer_dir, data.header)
     if options.mag_softplus !== false
         savenii(swimag, "sensitivity_corrected_mag", options.writesteps, data.header)
@@ -16,13 +14,11 @@ function getswimag(data, options)
 end
 
 function sensitivity_correction(combined_mag, data, options)
-    # mag_sens_source: :echo1 (CLEARSWI default, getsensitivity uses echo 1 only) or
-    # :rss (estimate from the root-sum-of-squares combined volume).
     if options.mag_sens_source == :rss
-        magsource = combined_mag                 # RSS across echoes (== :SNR combine)
+        magsource = combined_mag
         pixdim = data.header.pixdim[2:4]
     else
-        magsource = data.mag                     # echo-1 only
+        magsource = data.mag # only the first echo is used
         pixdim = getpixdim(data)
     end
     sensitivity = options.mag_sens
