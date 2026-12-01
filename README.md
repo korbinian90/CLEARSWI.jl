@@ -97,6 +97,12 @@ phase_scaling_type=:tanh
 phase_scaling_strength=4
 writesteps=nothing
 qsm=false
+phase_unwrap_kernel=:dct
+phase_mask=:voxelquality
+mag_sens_source=:echo1
+viewer_dir=nothing
+phase_combine=:phase_snr
+phase_mask_smooth_dims=:xyz
 ```
 
 * `mag_combine` selects the echo combination for the magnitude. Options are 
@@ -116,11 +122,23 @@ qsm=false
 
 * The `phase_hp_sigma` is used for high-pass filtering and is given in voxel for the [x,y,z]-dimension.  
 
-* `phase_scaling_type` is the scaling function to create the phase mask and can be `:tanh` or `:negativetanh` for sigmoidal filtering, or `:positive`, `:negative`, and `:triangular` for traditional SWI application.
+* `phase_scaling_type` is the scaling function to create the phase mask and can be `:tanh` or `:negativetanh` for sigmoidal filtering, `:symmetrictanh` to darken both phase signs, or `:positive`, `:negative`, and `:triangular` for traditional SWI application.
 
 * `phase_scaling_strength` adjusts the strength of the created phase mask. A higher phase_scaling_strength is a stronger phase appearance. With a traditional SWI `phase_scaling_type` it corresponds to the power or number of phase mask multiplications.
 
-* Set `writesteps` to the path, where intermediate steps should be saved, e.g. `writesteps="/tmp/clearswi_steps"`. If set to `nothing`, intermediate steps won't be saved.
+* Set `writesteps` to the path, where intermediate steps should be saved, e.g. `writesteps="/tmp/clearswi_steps"`. If set to `nothing`, intermediate steps won't be saved. On the command line, this also saves the inputs for the CLEAR-SWI Viewer in the output folder.
+
+* `phase_unwrap_kernel` is the kernel for `:laplacian` and `:laplacianslice` unwrapping, either `:dct` (mirror boundaries) or `:fft` (discrete Laplacian stencil with periodic boundaries)
+
+* `phase_mask` selects the mask for the high-pass filter and the scaling of the phase mask. `:voxelquality` thresholds the smoothed ROMEO voxel quality map and weights the voxels by their quality for the `:tanh`, `:negativetanh` and `:symmetrictanh` scaling. `:robustmask` uses a mask from the first magnitude echo without additional weighting.
+
+* `mag_sens_source` is the input for the sensitivity estimation, either `:echo1` for the first echo or `:rss` for the combined magnitude (root-sum-of-squares for `mag_combine=:SNR`)
+
+* Set `viewer_dir` to the path, where the inputs for the CLEAR-SWI Viewer should be saved (`filtered_phase`, `voxelquality`, `estimator_mask`, `combined_mag` and `sensitivity_corrected_mag`). The command line also saves `aspireM`, the magnitude of all used echoes.
+
+* `phase_combine` selects the weighting for the echo combination of the phase: `:phase_snr` (`mag * TE`), `:phase_var` (`mag^2 * TE^2`), `:average`, `:TEs`, `:mag` or `:simulated_mag`
+
+* `phase_mask_smooth_dims` selects if the voxel quality map for `phase_mask=:voxelquality` is smoothed in 3D (`:xyz`) or slicewise (`:xy`)
 
 * [Experimental] Set `qsm` to true to use QSM processing for the phase contrast. This requires the additional use of a QSM package. Supported are either [`QSM`](https://github.com/kamesy/QSM.jl) or [`QuantitativeSusceptibilityMappingTGV`](https://github.com/korbinian90/QuantitativeSusceptibilityMappingTGV.jl). Before setting this option, you need load one of these packages with `using`.
 
@@ -171,7 +189,8 @@ usage: clearswi.jl [-m MAGNITUDE] [-p PHASE] [-o OUTPUT]
                    [--fix-ge-phase] [--writesteps WRITESTEPS] [-v]
                    [--version] [-h]
 
-1.6.0
+Research use only. Not a medical device. Not intended for diagnosis,
+treatment or clinical decisions.
 
 optional arguments:
   -m, --magnitude MAGNITUDE
@@ -218,10 +237,10 @@ optional arguments:
                         (e.g. [2.2,3.1,0], which is effectively a 2D
                         filter). (default: Any["[4,4,0]"])
   --phase-scaling-type PHASE-SCALING-TYPE
-                        tanh | negativetanh | positive | negative |
-                        triangular Select the type of phase scaling.
-                        positive or negative with a strength of 3-6 is
-                        used in standard SWI. (default: "tanh")
+                        tanh | negativetanh | symmetrictanh | positive |
+                        negative | triangular Select the type of phase
+                        scaling. positive or negative with a strength of
+                        3-6 is used in standard SWI. (default: "tanh")
   --phase-scaling-strength PHASE-SCALING-STRENGTH
                         Sets the phase scaling strength. Corresponds
                         to power values for positive, negative and
@@ -238,7 +257,9 @@ optional arguments:
                         jumps). This option fixes the phase problems.
   --writesteps WRITESTEPS
                         Set to the path of a folder, if intermediate
-                        steps should be saved.
+                        steps should be saved. This also saves the
+                        inputs for the CLEAR-SWI Viewer in the output
+                        folder.
   -v, --verbose         verbose output messages
   --version             show version information and exit
   -h, --help            show this help message and exit

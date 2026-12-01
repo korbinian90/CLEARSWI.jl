@@ -1,7 +1,10 @@
 function getswimag(data, options)
     combined_mag = combine_echoes_swi(data.mag, data.TEs, options.mag_combine)
     savenii(combined_mag, "combined_mag", options.writesteps, data.header)
+    savenii_out(combined_mag, "combined_mag", options.viewer_dir, data.header)
     swimag = sensitivity_correction(combined_mag, data, options)
+    # before softplus, the viewer needs the ratio to combined_mag
+    savenii_out(swimag, "sensitivity_corrected_mag", options.viewer_dir, data.header)
     if options.mag_softplus !== false
         savenii(swimag, "sensitivity_corrected_mag", options.writesteps, data.header)
         swimag = softplus_scaling(swimag, options.mag_softplus)
@@ -11,11 +14,20 @@ function getswimag(data, options)
 end
 
 function sensitivity_correction(combined_mag, data, options)
+    if options.mag_sens_source == :rss
+        magsource = combined_mag
+        pixdim = data.header.pixdim[2:4]
+    elseif options.mag_sens_source == :echo1
+        magsource = data.mag # only the first echo is used
+        pixdim = getpixdim(data)
+    else
+        error("mag_sens_source must be :echo1 or :rss, got $(options.mag_sens_source)")
+    end
     sensitivity = options.mag_sens
     if isnothing(sensitivity)
-        sensitivity = getsensitivity(data.mag, getpixdim(data))
+        sensitivity = getsensitivity(magsource, pixdim)
     elseif sensitivity isa Pair && first(sensitivity) == :sigma_mm
-        sensitivity = getsensitivity(data.mag, getpixdim(data); sigma_mm=last(sensitivity))
+        sensitivity = getsensitivity(magsource, pixdim; sigma_mm=last(sensitivity))
     end
     savenii(sensitivity, "sensitivity", options.writesteps, data.header)
     return combined_mag ./ sensitivity
@@ -28,7 +40,7 @@ function combine_echoes_swi(mag, TEs, type)
     elseif type == :SNR
         return RSS(mag)
     elseif type == :average
-        return dropdims(sum(mag; dims=4); dims=4)
+        return dropdims(sum(mag; dims=4); dims=4) ./ size(mag, 4)
     elseif type == :last
         return mag[:,:,:,end]
     elseif typeof(type) <: Pair
@@ -52,7 +64,8 @@ function combine_echoes_swi(mag, TEs, type)
         elseif type == :echo
             return mag[:,:,:,para]
         elseif type == :average
-            return sum(mag[:,:,:,para]; dims=4)
+            sel = mag[:,:,:,para]
+            return ndims(sel) == 3 ? sel : dropdims(sum(sel; dims=4); dims=4) ./ size(sel, 4)
         end
     end
     throw("ERROR: $type not defined for combination of echoes!")

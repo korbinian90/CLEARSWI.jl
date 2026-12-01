@@ -31,6 +31,7 @@ options = [
     Options(phase_hp_sigma=[6,6,3])
     Options(phase_scaling_type=:positive)
     Options(phase_scaling_type=:negativetanh)
+    Options(phase_scaling_type=:symmetrictanh)
     Options(phase_scaling_type=:negative)
     Options(phase_scaling_type=:triangular)
     Options(phase_scaling_strength=6)
@@ -48,7 +49,10 @@ options = [
     Options(mag_softplus=false)
     Options(mag_sens=[1])
     Options(mag_sens=(:sigma_mm => 3))
+    Options(mag_sens_source=:rss)
 ]
+@test Options(mag_sens_source=:rss).mag_sens_source == :rss
+@test_throws ErrorException calculateSWI(data, Options(mag_sens_source=:sos))
 # TODO
 wrong_options = [
     Options(;phase_scaling_strength=-5)
@@ -72,3 +76,20 @@ for i in eachindex(s), j in 1:(i-1)
         @show (i,j)
     end
 end
+
+# average of the selected echoes
+mag_avg = reshape(Float64.(1:2*2*1*5), 2, 2, 1, 5)
+@test CLEARSWI.combine_echoes_swi(mag_avg, 1:5, :average => 2:3) == (mag_avg[:,:,:,2] .+ mag_avg[:,:,:,3]) ./ 2
+@test CLEARSWI.combine_echoes_swi(mag_avg, 1:5, :average => 2) == mag_avg[:,:,:,2]
+
+# voxels outside the mask do not change the scaling and stay in [0, 1]
+x_in = collect(range(-3.0, 3.0; length=61))
+in_mask = [trues(61); falses(20)]
+for type in (:positive, :negative, :triangular), strength in (4, 4.5)
+    quiet = CLEARSWI.createphasemask!([x_in; zeros(20)], in_mask, type, strength)
+    noisy = CLEARSWI.createphasemask!([x_in; fill(50.0, 10); fill(-50.0, 10)], in_mask, type, strength)
+    @test quiet[1:61] == noisy[1:61]
+    @test all(0 .<= noisy .<= 1)
+end
+# a phase sign without in-mask voxels
+@test all(0 .<= CLEARSWI.createphasemask!([1.0, 2.0, 3.0, 4.0, -1.0, -2.0], [trues(4); falses(2)], :triangular, 4) .<= 1)

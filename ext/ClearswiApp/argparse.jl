@@ -63,7 +63,7 @@ function getargs(args::AbstractVector, version)
             nargs = '+'
             default = ["[4,4,0]"]
         "--phase-scaling-type"
-            help = """tanh | negativetanh | positive | negative | triangular
+            help = """tanh | negativetanh | symmetrictanh | positive | negative | triangular
                 Select the type of phase scaling. positive or negative with a
                 strength of 3-6 is used in standard SWI."""
             default = "tanh"
@@ -90,7 +90,8 @@ function getargs(args::AbstractVector, version)
             action = :store_true
         "--writesteps"
             help = """Set to the path of a folder, if intermediate steps should
-                be saved."""
+                be saved. This also saves the inputs for the CLEAR-SWI
+                Viewer in the output folder."""
             default = nothing
         "--verbose", "-v"
             help = "verbose output messages"

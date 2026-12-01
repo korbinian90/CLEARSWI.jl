@@ -87,6 +87,13 @@ test_clearswi(["-p", phasefile_1eco, "-m", magfile_1eco, "-t", "5"])
 test_clearswi(["--qsm-input", phasefile_1eco, "-m", magfile_1eco])
 test_clearswi(["--qsm-input", phasefile_1arreco, "-m", magfile_1arreco, "-t", "5"])
 
+# the saved version is the package version
+let folder = tempname()
+    @test clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", folder]) == 0
+    settings = read(joinpath(folder, "settings_clearswi.txt"), String)
+    @test occursin("CLEARSWI: $(pkgversion(CLEARSWI))", settings)
+end
+
 err = try
     clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-e", "[1,9]", "-t", "[2,4,6]", "-o", tempname()])
     nothing

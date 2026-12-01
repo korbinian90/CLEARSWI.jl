@@ -112,11 +112,19 @@ function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
         qsm_mask = nothing
     end
 
-    options = Options(;mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask=qsm_mask)
+    viewer_dir = isnothing(writesteps) ? nothing : writedir
+
+    options = Options(;mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask=qsm_mask, viewer_dir)
+
+    if !isnothing(viewer_dir)
+        CLEARSWI.savenii_out(data.mag, "aspireM", viewer_dir, hdr)
+        # the viewer recognizes the folder by settings_swi.txt
+        CLEARSWI.saveconfiguration(options, writedir)
+    end
 
     swi = calculateSWI(data, options)
     mip = createIntensityProjection(swi, minimum, parse(Int, settings["mip-slices"]))
-    
+
     savenii(swi, filename, writedir, hdr)
     savenii(mip, "mip", writedir, hdr)
 
