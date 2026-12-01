@@ -95,14 +95,15 @@ let folder = tempname()
 end
 
 # --writesteps also saves the inputs for the viewer, with the same settings record as the options
-let folder = tempname(), steps = tempname()
-    @test clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", folder, "--writesteps", steps]) == 0
+for (args, phase_scaling_strength) in ((String[], 4), (["--phase-scaling-strength", ".04"], 0.04f0), (["--phase-scaling-strength", "4e-2"], 0.04f0))
+    folder, steps = tempname(), tempname()
+    @test clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", folder, "--writesteps", steps, args...]) == 0
     for name in ("aspireM", "combined_mag", "sensitivity_corrected_mag", "filtered_phase", "voxelquality", "estimator_mask")
         @test isfile(joinpath(folder, "$name.nii"))
     end
     @test isfile(joinpath(folder, "citations_swi.txt"))
     mktempdir() do reference
-        saveconfiguration(Options(writesteps=steps, viewer_dir=folder), reference)
+        saveconfiguration(Options(; phase_scaling_strength, writesteps=steps, viewer_dir=folder), reference)
         @test read(joinpath(folder, "settings_swi.txt"), String) == read(joinpath(reference, "settings_swi.txt"), String)
         @test read(joinpath(folder, "citations_swi.txt"), String) == read(joinpath(reference, "citations_swi.txt"), String)
     end

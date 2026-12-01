@@ -445,14 +445,17 @@ function saveconfiguration(writedir, opts::ClearswiOptions, filter_size, TEs, ec
     )
 end
 
-# The same record as saveconfiguration(::Options), which a compiled program
-# cannot write, as it looks the fields up at run time
+# The fields of saveconfiguration(::Options), which a compiled program cannot
+# write, as it looks them up at run time. Files are recorded by their path.
 function save_viewer_settings(opts::ClearswiOptions, o::PhaseSettings, filter_size, mag_softplus)
     f = CLI.format
     c = opts.mag_combine
     mag_combine = length(c) == 1 ? c[1] : ":" * c[1] * " => " * last(c)
     s = opts.mag_sensitivity_correction
     _or_nothing(x) = isempty(x) ? "nothing" : x
+    # the parsed value, the viewer does not read every number format
+    strength = tryparse(Int, opts.phase_scaling_strength)
+    strength_text = strength === nothing ? f(parse(Float32, opts.phase_scaling_strength)) : f(strength)
     settings = Pair{String,String}[
         "mag_combine" => mag_combine,
         "mag_sens" => s == "on" ? "nothing" : s == "off" ? "[1]" : s,
@@ -460,7 +463,7 @@ function save_viewer_settings(opts::ClearswiOptions, o::PhaseSettings, filter_si
         "phase_unwrap" => String(o.phase_unwrap),
         "phase_hp_sigma" => f(filter_size),
         "phase_scaling_type" => String(o.phase_scaling_type),
-        "phase_scaling_strength" => opts.phase_scaling_strength,
+        "phase_scaling_strength" => strength_text,
         "writesteps" => _or_nothing(opts.writesteps),
         "qsm" => isempty(opts.qsm_input) ? f(opts.qsm) : "input",
         "qsm_mask" => _or_nothing(opts.qsm_mask),
