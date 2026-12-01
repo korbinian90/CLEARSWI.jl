@@ -15,18 +15,7 @@ data = Data(mag_nii, phase_nii, hdr, TEs)
 qsm_run = calculateSWI(data, Options(qsm=true))
 @test qsm_run != calculateSWI(data)
 @test size(qsm_run) == size(mag_nii)[1:3]
-
-# 50 of 32000 voxels (0.16%) come out NaN on this dataset. Recorded, not fixed:
-# `high_pass_qsm` subtracts `gaussiansmooth3d(qsm, [4,4,0]; mask, dims=1:2)` from
-# the whole array, and the masked smoother returns NaN wherever an in-plane
-# window contains no masked voxel at all (0/0). All 50 sit *outside* the QSM
-# mask, but they still reach `filteredphase`, `swiphase` and the SWI, and they
-# are not background air - the magnitude there averages 45% of the image maximum,
-# because the phase-quality QSM mask excludes voxels that carry real signal.
-# Fixing it means either confining the subtraction to the mask or giving the
-# masked smoother a no-support fallback, both of which change numbers in a
-# shipped path, so it is the maintainer's call.
-@test_broken all(isfinite, qsm_run)
+@test all(isfinite, qsm_run)
 
 # a pre-calculated QSM supplied as the phase input
 data_input = Data(mag_nii, phase_nii[:,:,:,1], hdr, TEs)

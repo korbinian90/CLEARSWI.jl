@@ -31,7 +31,7 @@ const OPTIONS = [
     CLI.Option("--filter-size", "", """Size for the high-pass phase filter in voxels. Can be
         given as <x> <y> <z> or in array syntax (e.g. [2.2,3.1,0],
         which is effectively a 2D filter). (default: [4,4,0])"""; nargs=:many),
-    CLI.Option("--phase-scaling-type", "", """tanh | negativetanh | positive | negative | triangular
+    CLI.Option("--phase-scaling-type", "", """tanh | negativetanh | symmetrictanh | positive | negative | triangular
         Select the type of phase scaling. positive or negative with a
         strength of 3-6 is used in standard SWI. (default: tanh)"""),
     CLI.Option("--phase-scaling-strength", "", """Sets the phase scaling strength. Corresponds to power
@@ -45,9 +45,13 @@ const OPTIONS = [
     CLI.Option("--fix-ge-phase", "", """GE systems write corrupted phase output (slice jumps).
         This option fixes the phase problems."""; nargs=:none),
     CLI.Option("--writesteps", "", """Set to the path of a folder, if intermediate steps should
-        be saved."""),
+        be saved. This also saves the inputs for the CLEAR-SWI
+        Viewer in the output folder."""),
     CLI.Option("--verbose", "-v", "verbose output messages"; nargs=:none),
 ]
+
+# The options without a command line argument
+const DEFAULTS = Options()
 
 # The command line as given; `no_mmap` is also set when an input is compressed.
 Base.@kwdef mutable struct ClearswiOptions
@@ -106,7 +110,9 @@ end
 
 function getargs(args::AbstractVector, version)
     isempty(args) && (args = ["--help"])
-    values = CLI.parse(CLI.Spec("clearswi", string(version), OPTIONS), args)
+    spec = CLI.Spec("clearswi", string(version), OPTIONS;
+        description="Research use only. Not a medical device. Not intended for diagnosis, treatment or clinical decisions.")
+    values = CLI.parse(spec, args)
     values === nothing && return nothing
     return ClearswiOptions(values)
 end
@@ -204,7 +210,12 @@ function run_clearswi(opts::ClearswiOptions, args, version)
     else
         error("The setting for mag-softplus-scaling is not valid: $(opts.mag_softplus_scaling)")
     end
-    phase_options = PhaseSettings(phase_unwrap, phase_hp_sigma, phase_scaling_type, writesteps, qsm)
+    viewer_dir = writesteps === nothing ? nothing : writedir
+    phase_options = PhaseSettings(phase_unwrap, phase_hp_sigma, phase_scaling_type, writesteps, qsm, viewer_dir)
+    if viewer_dir !== nothing
+        # the viewer recognizes the folder by settings_swi.txt
+        save_viewer_settings(opts, phase_options, filter_size, mag_softplus)
+    end
 
     # A single echo is processed as 3D data; so is a QSM given as input once
     # echoes are selected. Otherwise the data keep the dimensions of the files.
@@ -240,11 +251,13 @@ struct PhaseSettings
     phase_scaling_type::Symbol
     writesteps::Union{String,Nothing}
     qsm::Union{Bool,Symbol}
+    viewer_dir::Union{String,Nothing}
 end
 
 function _clearswi(opts, mag, phase, hdr, TEs, phase_options, mag_softplus, writedir, filename, mip_slices)
     data = Data(NoCopy(), mag, phase, hdr, TEs)
-    swimag = _swimag(opts, data, mag_softplus, phase_options.writesteps)
+    savenii_out(data.mag, "aspireM", phase_options.viewer_dir, hdr)
+    swimag = _swimag(opts, data, mag_softplus, phase_options)
     swiphase = _swiphase(opts, data, phase_options)
     _write_swi(swimag, swiphase, hdr, writedir, filename, mip_slices)
 end
@@ -261,29 +274,29 @@ function _write_swi(swimag, swiphase, hdr, writedir, filename, mip_slices)
 end
 
 # The magnitude options, split into their types one at a time
-function _swimag(opts, data, mag_softplus, writesteps)
+function _swimag(opts, data, mag_softplus, o)
     c = opts.mag_combine
     if c[1] == "SNR"
-        return _swimag(opts, data, :SNR, mag_softplus, writesteps)
+        return _swimag(opts, data, :SNR, mag_softplus, o)
     elseif c[1] == "average"
-        return _swimag(opts, data, :average, mag_softplus, writesteps)
+        return _swimag(opts, data, :average, mag_softplus, o)
     elseif c[1] == "echo"
-        return _swimag(opts, data, :echo => parse(Int, last(c)), mag_softplus, writesteps)
+        return _swimag(opts, data, :echo => parse(Int, last(c)), mag_softplus, o)
     elseif c[1] == "SE"
-        return _swimag(opts, data, :SE => parse(Float32, last(c)), mag_softplus, writesteps)
+        return _swimag(opts, data, :SE => parse(Float32, last(c)), mag_softplus, o)
     end
     error("The setting for mag-combine is not valid: $(join(c, " "))")
 end
 
-function _swimag(opts, data, mag_combine, mag_softplus, writesteps)
+function _swimag(opts, data, mag_combine, mag_softplus, o)
     s = opts.mag_sensitivity_correction
     if s == "on"
-        return getswimag(data, mag_combine, nothing, mag_softplus, writesteps)
+        return getswimag(data, mag_combine, nothing, mag_softplus, o.writesteps, DEFAULTS.mag_sens_source, o.viewer_dir)
     elseif s == "off"
-        return getswimag(data, mag_combine, [1], mag_softplus, writesteps)
+        return getswimag(data, mag_combine, [1], mag_softplus, o.writesteps, DEFAULTS.mag_sens_source, o.viewer_dir)
     elseif isfile(s)
         sensitivity = first(loadmag(s))
-        return getswimag(data, mag_combine, sensitivity[:,:,:,1,1], mag_softplus, writesteps)
+        return getswimag(data, mag_combine, sensitivity[:,:,:,1,1], mag_softplus, o.writesteps, DEFAULTS.mag_sens_source, o.viewer_dir)
     end
     error("The setting for mag-sensitivity-correction is not valid: $s")
 end
@@ -300,10 +313,13 @@ end
 function _swiphase(opts, data, o, strength)
     if !isempty(opts.qsm_mask)
         qsm_mask = first(loadmag(opts.qsm_mask))[:,:,:,1,1] .!= 0
-        return getswiphase(data, PhaseOptions(o.phase_unwrap, o.phase_hp_sigma, o.phase_scaling_type, strength, o.writesteps, o.qsm, qsm_mask, nothing))
+        return getswiphase(data, PhaseOptions(o, strength, qsm_mask))
     end
-    return getswiphase(data, PhaseOptions(o.phase_unwrap, o.phase_hp_sigma, o.phase_scaling_type, strength, o.writesteps, o.qsm, nothing, nothing))
+    return getswiphase(data, PhaseOptions(o, strength, nothing))
 end
+
+PhaseOptions(o::PhaseSettings, strength, qsm_mask) = PhaseOptions(o.phase_unwrap, o.phase_hp_sigma, o.phase_scaling_type, strength, o.writesteps, o.qsm, qsm_mask, nothing,
+    DEFAULTS.phase_unwrap_kernel, DEFAULTS.phase_mask, o.viewer_dir, DEFAULTS.phase_combine, DEFAULTS.phase_mask_smooth_dims)
 
 _as4d(a::AbstractArray{<:Any,5}) = reshape(a, Base.front(size(a)))
 
@@ -427,4 +443,36 @@ function saveconfiguration(writedir, opts::ClearswiOptions, filter_size, TEs, ec
         packages,
         describe = describe_input,
     )
+end
+
+# The same record as saveconfiguration(::Options), which a compiled program
+# cannot write, as it looks the fields up at run time
+function save_viewer_settings(opts::ClearswiOptions, o::PhaseSettings, filter_size, mag_softplus)
+    f = CLI.format
+    c = opts.mag_combine
+    mag_combine = length(c) == 1 ? c[1] : ":" * c[1] * " => " * last(c)
+    s = opts.mag_sensitivity_correction
+    _or_nothing(x) = isempty(x) ? "nothing" : x
+    settings = Pair{String,String}[
+        "mag_combine" => mag_combine,
+        "mag_sens" => s == "on" ? "nothing" : s == "off" ? "[1]" : s,
+        "mag_softplus" => f(mag_softplus),
+        "phase_unwrap" => String(o.phase_unwrap),
+        "phase_hp_sigma" => f(filter_size),
+        "phase_scaling_type" => String(o.phase_scaling_type),
+        "phase_scaling_strength" => opts.phase_scaling_strength,
+        "writesteps" => _or_nothing(opts.writesteps),
+        "qsm" => isempty(opts.qsm_input) ? f(opts.qsm) : "input",
+        "qsm_mask" => _or_nothing(opts.qsm_mask),
+        "gpu" => "nothing",
+        "phase_unwrap_kernel" => String(DEFAULTS.phase_unwrap_kernel),
+        "phase_mask" => String(DEFAULTS.phase_mask),
+        "mag_sens_source" => String(DEFAULTS.mag_sens_source),
+        "viewer_dir" => something(o.viewer_dir, "nothing"),
+        "phase_combine" => String(DEFAULTS.phase_combine),
+        "phase_mask_smooth_dims" => String(DEFAULTS.phase_mask_smooth_dims),
+    ]
+    path = something(o.viewer_dir, "")
+    write_settings_swi(path, settings)
+    write_citations_swi(path, s == "on", o.qsm, o.phase_unwrap)
 end

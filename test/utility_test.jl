@@ -27,6 +27,12 @@ writesteps: tmp
 qsm: false
 qsm_mask: nothing
 gpu: nothing
+phase_unwrap_kernel: dct
+phase_mask: voxelquality
+mag_sens_source: echo1
+viewer_dir: nothing
+phase_combine: phase_snr
+phase_mask_smooth_dims: xyz
 CLEARSWI.jl github version-tag: $(pkgversion(CLEARSWI))
 """
 file = "$tmp_folder/settings_swi.txt"

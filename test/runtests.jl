@@ -1,13 +1,31 @@
 using CLEARSWI
 using TestItemRunner
 
-@run_package_tests
+# skip nested copies of the repo
+const PKGROOT = dirname(@__DIR__)
+@run_package_tests filter=ti->!occursin(".claude", relpath(ti.filename, PKGROOT))
 
-@testitem "CLEARSWI.jl" begin 
+@testitem "CLEARSWI.jl" begin
     using Statistics
     @testset "Utils Tests" begin include("utility_test.jl") end
     @testset "Functions Test" begin include("functions_test.jl") end
     @testset "With FFTW Test" begin include("fftw_test.jl") end
+end
+
+@testitem "Phase unwrap kernel" begin
+    include("phase_unwrap_kernel_test.jl")
+end
+
+@testitem "Phase voxelquality mask" begin
+    include("phase_voxelquality_mask_test.jl")
+end
+
+@testitem "Phase scaling symmetric tanh" begin
+    include("phase_scaling_symmetric_test.jl")
+end
+
+@testitem "Phase mask smooth dims" begin
+    include("phase_mask_smooth_dims_test.jl")
 end
 
 @testitem "ClearswiApp.jl" begin

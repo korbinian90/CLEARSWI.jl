@@ -1,12 +1,15 @@
 # The options are passed on one by one rather than as `Options`, so that each
 # step is compiled once per type of the options it uses, not once per
 # combination of all of them.
-getswimag(data, options) = getswimag(data, options.mag_combine, options.mag_sens, options.mag_softplus, options.writesteps)
+getswimag(data, options) = getswimag(data, options.mag_combine, options.mag_sens, options.mag_softplus, options.writesteps, options.mag_sens_source, options.viewer_dir)
 
-function getswimag(data, mag_combine, mag_sens, mag_softplus, writesteps)
+function getswimag(data, mag_combine, mag_sens, mag_softplus, writesteps, mag_sens_source, viewer_dir)
     combined_mag = combine_echoes_swi(data.mag, data.TEs, mag_combine)
     savenii(combined_mag, "combined_mag", writesteps, data.header)
-    swimag = sensitivity_correction(combined_mag, data, mag_sens, writesteps)
+    savenii_out(combined_mag, "combined_mag", viewer_dir, data.header)
+    swimag = sensitivity_correction(combined_mag, data, mag_sens, mag_sens_source, writesteps)
+    # before softplus, the viewer needs the ratio to combined_mag
+    savenii_out(swimag, "sensitivity_corrected_mag", viewer_dir, data.header)
     if mag_softplus !== false
         savenii(swimag, "sensitivity_corrected_mag", writesteps, data.header)
         swimag = softplus_scaling(swimag, mag_softplus)
@@ -15,23 +18,32 @@ function getswimag(data, mag_combine, mag_sens, mag_softplus, writesteps)
     return swimag
 end
 
-function sensitivity_correction(combined_mag, data, sensitivity, writesteps)
-    if isnothing(sensitivity)
-        sensitivity = getsensitivity(data.mag, getpixdim(data))
-    elseif sensitivity isa Pair
-        first(sensitivity) == :sigma_mm || throw(ArgumentError("mag_sens must be an array, nothing or :sigma_mm => value"))
-        sensitivity = getsensitivity(data.mag, getpixdim(data); sigma_mm=last(sensitivity))
+function sensitivity_correction(combined_mag, data, mag_sens, mag_sens_source, writesteps)
+    sensitivity = if mag_sens_source == :rss
+        sensitivity_map(mag_sens, combined_mag, spatial_pixdim(data))
+    elseif mag_sens_source == :echo1
+        sensitivity_map(mag_sens, data.mag, getpixdim(data)) # only the first echo is used
+    else
+        error("mag_sens_source must be :echo1 or :rss, got $mag_sens_source")
     end
     savenii(sensitivity, "sensitivity", writesteps, data.header)
     return combined_mag ./ sensitivity
 end
+sensitivity_map(::Nothing, mag, pixdim) = getsensitivity(mag, pixdim)
+function sensitivity_map(mag_sens::Pair, mag, pixdim)
+    first(mag_sens) == :sigma_mm || throw(ArgumentError("mag_sens must be an array, nothing or :sigma_mm => value"))
+    return getsensitivity(mag, pixdim; sigma_mm=last(mag_sens))
+end
+sensitivity_map(mag_sens, mag, pixdim) = mag_sens
+
 getpixdim(data) = ntuple(i -> data.header.pixdim[i+1], Val(ndims(data.mag)))
+spatial_pixdim(data) = ntuple(i -> data.header.pixdim[i+1], Val(3))
 
 combine_echoes_swi(mag, TEs, type) = ndims(mag) == 3 ? copy(mag) : combine_echoes(mag, TEs, type) # 3D is only one echo
 
 function combine_echoes(mag, TEs, type::Symbol)
     type == :SNR && return RSS(mag)
-    type == :average && return dropdims(sum(mag; dims=4); dims=4)
+    type == :average && return average_echoes(mag)
     type == :last && return mag[:,:,:,end]
     error("$type not defined for combination of echoes!")
 end
@@ -41,10 +53,13 @@ function combine_echoes(mag, TEs, type::Pair)
     kind == :SE && return simulate_single_echo_mag(mag, TEs, para)
     kind == :closest && return mag[:,:,:,findmin(abs.(TEs .- para))[2]]
     kind == :echo && return mag[:,:,:,echo_index(para)]
-    kind == :average && return sum(mag[:,:,:,echo_index(para)]; dims=4)
+    kind == :average && return average_echoes(mag[:,:,:,echo_index(para)])
     error("$kind not defined for combination of echoes!")
 end
 combine_echoes(mag, TEs, type) = throw(ArgumentError("mag_combine must be a Symbol or a Pair"))
+
+average_echoes(mag::AbstractArray{<:Any,3}) = mag # one echo
+average_echoes(mag) = dropdims(sum(mag; dims=4); dims=4) ./ size(mag, 4)
 
 # The parameter of an echo combination that selects echoes. A number that is
 # not an integer is an error rather than an index, which is also what lets a

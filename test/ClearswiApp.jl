@@ -87,6 +87,27 @@ test_clearswi(["-p", phasefile_1eco, "-m", magfile_1eco, "-t", "5"])
 test_clearswi(["--qsm-input", phasefile_1eco, "-m", magfile_1eco])
 test_clearswi(["--qsm-input", phasefile_1arreco, "-m", magfile_1arreco, "-t", "5"])
 
+# the saved version is the package version
+let folder = tempname()
+    @test clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", folder]) == 0
+    settings = read(joinpath(folder, "settings_clearswi.txt"), String)
+    @test occursin("CLEARSWI: $(pkgversion(CLEARSWI))", settings)
+end
+
+# --writesteps also saves the inputs for the viewer, with the same settings record as the options
+let folder = tempname(), steps = tempname()
+    @test clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", folder, "--writesteps", steps]) == 0
+    for name in ("aspireM", "combined_mag", "sensitivity_corrected_mag", "filtered_phase", "voxelquality", "estimator_mask")
+        @test isfile(joinpath(folder, "$name.nii"))
+    end
+    @test isfile(joinpath(folder, "citations_swi.txt"))
+    mktempdir() do reference
+        saveconfiguration(Options(writesteps=steps, viewer_dir=folder), reference)
+        @test read(joinpath(folder, "settings_swi.txt"), String) == read(joinpath(reference, "settings_swi.txt"), String)
+        @test read(joinpath(folder, "citations_swi.txt"), String) == read(joinpath(reference, "citations_swi.txt"), String)
+    end
+end
+
 err = try
     clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-e", "[1,9]", "-t", "[2,4,6]", "-o", tempname()])
     nothing
