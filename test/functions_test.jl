@@ -52,6 +52,7 @@ options = [
     Options(mag_sens_source=:rss)
 ]
 @test Options(mag_sens_source=:rss).mag_sens_source == :rss
+@test_throws ErrorException calculateSWI(data, Options(mag_sens_source=:sos))
 # TODO
 wrong_options = [
     Options(;phase_scaling_strength=-5)

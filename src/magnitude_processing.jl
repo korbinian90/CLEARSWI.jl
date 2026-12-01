@@ -17,9 +17,11 @@ function sensitivity_correction(combined_mag, data, options)
     if options.mag_sens_source == :rss
         magsource = combined_mag
         pixdim = data.header.pixdim[2:4]
-    else
+    elseif options.mag_sens_source == :echo1
         magsource = data.mag # only the first echo is used
         pixdim = getpixdim(data)
+    else
+        error("mag_sens_source must be :echo1 or :rss, got $(options.mag_sens_source)")
     end
     sensitivity = options.mag_sens
     if isnothing(sensitivity)
