@@ -8,10 +8,8 @@ function get_single_echo_weighting(TEs, TE_SE)
     if TE_SE < TEs[1] || TE_SE > TEs[end]
         error("Not possible to simulate TE=$TE_SE from $TEs !")
     end
-    ΔTE = TEs[2] - TEs[1]
-    echoend_ME = TEs[end] + ΔTE / 2
-    echostart_ME = TEs[1] - ΔTE / 2
-    echowidth_sim = 2min(echoend_ME - TE_SE, TE_SE - echostart_ME)
+    start_ME, end_ME = echo_intervals(TEs)
+    echowidth_sim = 2min(end_ME[end] - TE_SE, TE_SE - start_ME[1])
 
     echostart_sim = TE_SE - echowidth_sim / 2
     echoend_sim = TE_SE + echowidth_sim / 2
@@ -19,22 +17,20 @@ function get_single_echo_weighting(TEs, TE_SE)
     return get_single_echo_weighting(TEs, echostart_sim, echoend_sim)
 end
 
+# the fraction of each echo's interval that the simulated echo covers
 function get_single_echo_weighting(TEs, echostart_sim, echoend_sim)
-    ΔTE = TEs[2] - TEs[1]
-    echoend_ME = TEs[end] + ΔTE / 2
-    echostart_ME = TEs[1] - ΔTE / 2
-    if (echostart_sim + 1e-5) < echostart_ME || (echoend_sim - 1e-5) > echoend_ME || (echoend_sim - echostart_sim + 1e-5) < ΔTE
+    start_ME, end_ME = echo_intervals(TEs)
+    if (echostart_sim + 1e-5) < start_ME[1] || (echoend_sim - 1e-5) > end_ME[end] || (echoend_sim - echostart_sim + 1e-5) < minimum(end_ME .- start_ME)
         error("Not possible to simulate [$(echostart_sim);$(echoend_sim)] from $TEs !")
     end
-    weighting = ones(length(TEs))
-    if echostart_sim > echostart_ME
-        lowechoborder = argmin(abs.(TEs .- echostart_sim))
-        weighting[1:lowechoborder] .= 0
-        weighting[lowechoborder] = (TEs[lowechoborder] + ΔTE/2 - echostart_sim) / ΔTE
-    elseif echoend_sim < echoend_ME
-        highechoborder = argmin(abs.(TEs .- echoend_sim))
-        weighting[highechoborder:end] .= 0
-        weighting[highechoborder] = (echoend_sim - (TEs[highechoborder] - ΔTE/2)) / ΔTE
-    end
-    return weighting
+    covered = max.(0, min.(end_ME, echoend_sim) .- max.(start_ME, echostart_sim))
+    return covered ./ (end_ME .- start_ME)
+end
+
+# Each echo stands for the time from halfway to the previous echo to halfway to the next one
+function echo_intervals(TEs)
+    middle = (TEs[1:end-1] .+ TEs[2:end]) ./ 2
+    start_ME = [TEs[1] - (TEs[2] - TEs[1]) / 2; middle]
+    end_ME = [middle; TEs[end] + (TEs[end] - TEs[end-1]) / 2]
+    return start_ME, end_ME
 end

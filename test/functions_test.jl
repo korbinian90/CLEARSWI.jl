@@ -53,6 +53,10 @@ options = [
 ]
 @test Options(mag_sens_source=:rss).mag_sens_source == :rss
 @test_throws ErrorException calculateSWI(data, Options(mag_sens_source=:sos))
+# the simulated single echo weights each echo by the part of its interval it covers
+@test CLEARSWI.get_single_echo_weighting([4, 8, 12, 16], 7) == [1, 1, 0.5, 0]
+@test CLEARSWI.get_single_echo_weighting([4, 8, 12, 16], 10) == [1, 1, 1, 1]
+@test CLEARSWI.get_single_echo_weighting([4, 12, 16], 12) == [0.25, 1, 1] # uneven spacing
 # TODO
 wrong_options = [
     Options(;phase_scaling_strength=-5)
