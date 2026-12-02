@@ -8,6 +8,7 @@ function get_single_echo_weighting(TEs, TE_SE)
     if TE_SE < TEs[1] || TE_SE > TEs[end]
         error("Not possible to simulate TE=$TE_SE from $TEs !")
     end
+    all(==(TEs[1]), TEs) && return ones(length(TEs)) # identical echo times, e.g. EPI repetitions
     start_ME, end_ME = echo_intervals(TEs)
     echowidth_sim = 2min(end_ME[end] - TE_SE, TE_SE - start_ME[1])
 
@@ -20,7 +21,7 @@ end
 # the fraction of each echo's interval that the simulated echo covers
 function get_single_echo_weighting(TEs, echostart_sim, echoend_sim)
     start_ME, end_ME = echo_intervals(TEs)
-    if (echostart_sim + 1e-5) < start_ME[1] || (echoend_sim - 1e-5) > end_ME[end] || (echoend_sim - echostart_sim + 1e-5) < minimum(end_ME .- start_ME)
+    if any(end_ME .<= start_ME) || (echostart_sim + 1e-5) < start_ME[1] || (echoend_sim - 1e-5) > end_ME[end] || (echoend_sim - echostart_sim + 1e-5) < minimum(end_ME .- start_ME)
         error("Not possible to simulate [$(echostart_sim);$(echoend_sim)] from $TEs !")
     end
     covered = max.(0, min.(end_ME, echoend_sim) .- max.(start_ME, echostart_sim))

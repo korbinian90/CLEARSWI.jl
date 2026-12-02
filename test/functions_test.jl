@@ -57,6 +57,8 @@ options = [
 @test CLEARSWI.get_single_echo_weighting([4, 8, 12, 16], 7) == [1, 1, 0.5, 0]
 @test CLEARSWI.get_single_echo_weighting([4, 8, 12, 16], 10) == [1, 1, 1, 1]
 @test CLEARSWI.get_single_echo_weighting([4, 12, 16], 12) == [0.25, 1, 1] # uneven spacing
+@test CLEARSWI.get_single_echo_weighting([5, 5, 5], 5) == [1, 1, 1]
+@test_throws ErrorException CLEARSWI.get_single_echo_weighting([8, 4, 12], 8)
 # TODO
 wrong_options = [
     Options(;phase_scaling_strength=-5)
