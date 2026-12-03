@@ -45,6 +45,7 @@ configurations_se(pm) = [
     [pm..., "--mag-combine", "echo", "2"],
     [pm..., "--mag-combine", "SE", "2.4"],
     [pm..., "--mag-sensitivity-correction", "off"],
+    [pm..., "--mag-sensitivity-correction", pm[4]],
     [pm..., "--mag-softplus-scaling", "off"],
     [pm..., "--unwrapping-algorithm", "romeo"],
     #[pm..., "--unwrapping-algorithm", "laplacianslice"], # laplacianslice currently unstable
@@ -102,6 +103,20 @@ catch e
 end
 @test err isa ErrorException
 @test occursin("echoes=[1,9]: specified echo out of range! Number of echoes is 3", sprint(showerror, err))
+
+# mip.nii places each slab at the centre of the slices it covers
+let folder = tempname(), getaffine = CLEARSWI.MriResearchTools.NIfTI.getaffine
+    clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "--mip-slices", "3", "-o", folder])
+    A, Am = getaffine(readmag(magfile_me).header), getaffine(readmag(joinpath(folder, "mip.nii")).header)
+    @test Am * [1, 1, 1, 1] ≈ A * [1, 1, 2, 1]
+end
+
+# a sensitivity map given as a file is the one applied
+let folder = tempname(), sensfile = joinpath(tmpdir, "sens2.nii")
+    savenii(fill(2f0, size(readmag(magfile_1eco))), sensfile)
+    clearswi_main(["-p", phasefile_1eco, "-m", magfile_1eco, "--mag-sensitivity-correction", sensfile, "--writesteps", folder, "-o", folder])
+    @test all(readmag(joinpath(folder, "sensitivity.nii")) .== 2)
+end
 
 ## TODO: Test error and warning messages
 

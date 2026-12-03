@@ -88,7 +88,7 @@ function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
                 elseif settings["mag-sensitivity-correction"] == "off"
                     [1]
                 elseif isfile(settings["mag-sensitivity-correction"])
-                    settings["mag-sensitivity-correction"]
+                    Float32.(readmag(settings["mag-sensitivity-correction"])[:,:,:,1])
                 else
                     error("The setting for mag-sensitivity-correction is not valid: $(settings["mag-sensitivity-correction"])")
                 end
@@ -123,10 +123,11 @@ function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
     end
 
     swi = calculateSWI(data, options)
-    mip = createIntensityProjection(swi, minimum, parse(Int, settings["mip-slices"]))
+    mip_slices = parse(Int, settings["mip-slices"])
+    mip = createIntensityProjection(swi, minimum, mip_slices)
 
     savenii(swi, filename, writedir, hdr)
-    savenii(mip, "mip", writedir, hdr)
+    savenii(mip, "mip", writedir, intensityprojection_header(hdr, mip_slices))
 
     return 0
 end
