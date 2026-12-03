@@ -88,7 +88,7 @@ function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
                 elseif settings["mag-sensitivity-correction"] == "off"
                     [1]
                 elseif isfile(settings["mag-sensitivity-correction"])
-                    settings["mag-sensitivity-correction"]
+                    Float32.(readmag(settings["mag-sensitivity-correction"])[:,:,:,1])
                 else
                     error("The setting for mag-sensitivity-correction is not valid: $(settings["mag-sensitivity-correction"])")
                 end

@@ -45,6 +45,7 @@ configurations_se(pm) = [
     [pm..., "--mag-combine", "echo", "2"],
     [pm..., "--mag-combine", "SE", "2.4"],
     [pm..., "--mag-sensitivity-correction", "off"],
+    [pm..., "--mag-sensitivity-correction", pm[4]],
     [pm..., "--mag-softplus-scaling", "off"],
     [pm..., "--unwrapping-algorithm", "romeo"],
     #[pm..., "--unwrapping-algorithm", "laplacianslice"], # laplacianslice currently unstable
