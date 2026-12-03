@@ -73,7 +73,7 @@ swi = calculateSWI(data);
 mip = createMIP(swi); # shorthand for createIntensityProjection(swi, minimum)
 
 savenii(swi, "<outputpath>/swi.nii"; header=mag.header) # change <outputpath> with the path where you want to save the reconstructed SWI
-savenii(mip, "<outputpath>/mip.nii"; header=mag.header)
+savenii(mip, "<outputpath>/mip.nii"; header=intensityprojection_header(mag.header)) # each slab at the centre of its slices
 ```
 
 ### Available Options

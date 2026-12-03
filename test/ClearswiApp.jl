@@ -111,6 +111,13 @@ let folder = tempname(), getaffine = CLEARSWI.MriResearchTools.NIfTI.getaffine
     @test Am * [1, 1, 1, 1] ≈ A * [1, 1, 2, 1]
 end
 
+# a sensitivity map given as a file is the one applied
+let folder = tempname(), sensfile = joinpath(tmpdir, "sens2.nii")
+    savenii(fill(2f0, size(readmag(magfile_1eco))), sensfile)
+    clearswi_main(["-p", phasefile_1eco, "-m", magfile_1eco, "--mag-sensitivity-correction", sensfile, "--writesteps", folder, "-o", folder])
+    @test all(readmag(joinpath(folder, "sensitivity.nii")) .== 2)
+end
+
 ## TODO: Test error and warning messages
 
 cd(original_path)
