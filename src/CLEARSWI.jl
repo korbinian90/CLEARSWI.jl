@@ -34,6 +34,7 @@ end
 export calculateSWI,
     createMIP,
     createIntensityProjection,
+    intensityprojection_header,
     saveconfiguration,
     Data,
     Options,

@@ -21,6 +21,22 @@ mIP = createIntensityProjection(swi, minimum)
 MIP = createIntensityProjection(swi, maximum)
 meanIP = createIntensityProjection(swi, mean)
 
+# the intensity projection header places slab k at the centre of input slices k..k+d-1
+let h = copy(hdr), d = 7
+    h.quatern_b, h.quatern_c, h.quatern_d = 0.1f0, -0.2f0, 0.3f0
+    h.qform_code, h.sform_code = 1, 0
+    for qfac in (1, -1)
+        h.pixdim = (Float32(qfac), h.pixdim[2:end]...)
+        A, Am = CLEARSWI.MriResearchTools.NIfTI.getaffine(h), CLEARSWI.MriResearchTools.NIfTI.getaffine(intensityprojection_header(h, d))
+        @test Am * [2, 3, 4, 1] ≈ A * [2, 3, 4 + (d - 1) / 2, 1]
+    end
+    h.sform_code = 1
+    h.srow_x, h.srow_y, h.srow_z = (0.5f0, 0.1f0, 0.2f0, -10f0), (0f0, 0.9f0, -0.3f0, 5f0), (0.1f0, 0f0, 1.5f0, 20f0)
+    A, Am = CLEARSWI.MriResearchTools.NIfTI.getaffine(h), CLEARSWI.MriResearchTools.NIfTI.getaffine(intensityprojection_header(h, d))
+    @test Am * [2, 3, 4, 1] ≈ A * [2, 3, 4 + (d - 1) / 2, 1]
+    @test Am[1:3, 1:3] == A[1:3, 1:3]
+end
+
 # single-echo
 se_data = Data(mag_nii[:,:,:,1], phase_nii[:,:,:,1], hdr)
 swi = calculateSWI(data, Options(phase_unwrap=:romeo))
