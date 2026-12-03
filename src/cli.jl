@@ -270,7 +270,7 @@ function _write_swi(swimag, swiphase, hdr, writedir, filename, mip_slices)
     mip = createIntensityProjection(swi, minimum, mip_slices)
 
     savenii(swi, filename, writedir, hdr)
-    savenii(mip, "mip", writedir, hdr)
+    savenii(mip, "mip", writedir, intensityprojection_header(hdr, mip_slices))
 end
 
 # The magnitude options, split into their types one at a time

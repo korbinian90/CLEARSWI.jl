@@ -61,3 +61,27 @@ julia> createIntensityProjection(a, std)
 function createIntensityProjection(S::AbstractArray{T,3}, func, d=7) where T
     [func(S[x,y,z:z+d-1]) for x in axes(S,1), y in axes(S,2), z in 1:size(S,3)-d+1]
 end
+
+"""
+    intensityprojection_header(header, d=7)
+
+Copy of the NIfTI `header` for the result of [`createIntensityProjection`](@ref) over `d` slices: the origin is
+moved by (d-1)/2 slices along the third axis, so that each slab sits at the centre of the slices it covers.
+"""
+function intensityprojection_header(header, d=7)
+    hdr = copy(header)
+    s = (d - 1) / 2
+    if hdr.qform_code > 0
+        b, c, q = hdr.quatern_b, hdr.quatern_c, hdr.quatern_d
+        a = sqrt(max(0, 1 - b^2 - c^2 - q^2))
+        dz = hdr.pixdim[1] < 0 ? -hdr.pixdim[4] : hdr.pixdim[4]
+        hdr.qoffset_x += s * dz * (2b*q + 2a*c)
+        hdr.qoffset_y += s * dz * (2c*q - 2a*b)
+        hdr.qoffset_z += s * dz * (a^2 + q^2 - c^2 - b^2)
+    end
+    if hdr.sform_code > 0
+        shift(row) = (row[1], row[2], row[3], row[4] + s * row[3])
+        hdr.srow_x, hdr.srow_y, hdr.srow_z = shift(hdr.srow_x), shift(hdr.srow_y), shift(hdr.srow_z)
+    end
+    return hdr
+end

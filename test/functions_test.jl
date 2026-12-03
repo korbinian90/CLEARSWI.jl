@@ -21,6 +21,22 @@ mIP = createIntensityProjection(swi, minimum)
 MIP = createIntensityProjection(swi, maximum)
 meanIP = createIntensityProjection(swi, mean)
 
+# the intensity projection header places slab k at the centre of input slices k..k+d-1
+let h = copy(hdr), d = 7
+    h.quatern_b, h.quatern_c, h.quatern_d = 0.1f0, -0.2f0, 0.3f0
+    h.qform_code, h.sform_code = 1, 0
+    for qfac in (1, -1)
+        h.pixdim = (Float32(qfac), h.pixdim[2:end]...)
+        A, Am = CLEARSWI.MriResearchTools.NIfTI.getaffine(h), CLEARSWI.MriResearchTools.NIfTI.getaffine(intensityprojection_header(h, d))
+        @test Am * [2, 3, 4, 1] ≈ A * [2, 3, 4 + (d - 1) / 2, 1]
+    end
+    h.sform_code = 1
+    h.srow_x, h.srow_y, h.srow_z = (0.5f0, 0.1f0, 0.2f0, -10f0), (0f0, 0.9f0, -0.3f0, 5f0), (0.1f0, 0f0, 1.5f0, 20f0)
+    A, Am = CLEARSWI.MriResearchTools.NIfTI.getaffine(h), CLEARSWI.MriResearchTools.NIfTI.getaffine(intensityprojection_header(h, d))
+    @test Am * [2, 3, 4, 1] ≈ A * [2, 3, 4 + (d - 1) / 2, 1]
+    @test Am[1:3, 1:3] == A[1:3, 1:3]
+end
+
 # single-echo
 se_data = Data(mag_nii[:,:,:,1], phase_nii[:,:,:,1], hdr)
 for o in (Options(), Options(phase_unwrap=:romeo))
@@ -57,6 +73,12 @@ options = [
 ]
 @test Options(mag_sens_source=:rss).mag_sens_source == :rss
 @test_throws ErrorException calculateSWI(data, Options(mag_sens_source=:sos))
+# the simulated single echo weights each echo by the part of its interval it covers
+@test CLEARSWI.get_single_echo_weighting([4, 8, 12, 16], 7) == [1, 1, 0.5, 0]
+@test CLEARSWI.get_single_echo_weighting([4, 8, 12, 16], 10) == [1, 1, 1, 1]
+@test CLEARSWI.get_single_echo_weighting([4, 12, 16], 12) == [0.25, 1, 1] # uneven spacing
+@test CLEARSWI.get_single_echo_weighting([5, 5, 5], 5) == [1, 1, 1]
+@test_throws ErrorException CLEARSWI.get_single_echo_weighting([8, 4, 12], 8)
 # TODO
 wrong_options = [
     Options(;phase_scaling_strength=-5)

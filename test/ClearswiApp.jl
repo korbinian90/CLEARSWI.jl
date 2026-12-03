@@ -45,6 +45,7 @@ configurations_se(pm) = [
     [pm..., "--mag-combine", "echo", "2"],
     [pm..., "--mag-combine", "SE", "2.4"],
     [pm..., "--mag-sensitivity-correction", "off"],
+    [pm..., "--mag-sensitivity-correction", pm[4]],
     [pm..., "--mag-softplus-scaling", "off"],
     [pm..., "--unwrapping-algorithm", "romeo"],
     #[pm..., "--unwrapping-algorithm", "laplacianslice"], # laplacianslice currently unstable
@@ -138,6 +139,13 @@ off, fromfile = tempname(), tempname()
 @test clearswi_main([me..., "--mag-sensitivity-correction", sensfile, "--mag-softplus-scaling", "off", "-o", fromfile]) == 0
 @test Float32.(readmag(joinpath(fromfile, "clearswi.nii"))) ≈ Float32.(readmag(joinpath(off, "clearswi.nii"))) ./ 2
 @test occursin(sensfile, read(joinpath(fromfile, "settings_clearswi.txt"), String))
+
+# mip.nii places each slab at the centre of the slices it covers
+let folder = tempname(), getaffine = CLEARSWI.MriResearchTools.NIfTI.getaffine
+    clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "--mip-slices", "3", "-o", folder])
+    A, Am = getaffine(readmag(magfile_me).header), getaffine(readmag(joinpath(folder, "mip.nii")).header)
+    @test Am * [1, 1, 1, 1] ≈ A * [1, 1, 2, 1]
+end
 
 ## TODO: Test error and warning messages
 
