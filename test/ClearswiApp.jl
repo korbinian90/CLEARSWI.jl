@@ -140,6 +140,9 @@ off, fromfile = tempname(), tempname()
 @test Float32.(readmag(joinpath(fromfile, "clearswi.nii"))) ≈ Float32.(readmag(joinpath(off, "clearswi.nii"))) ./ 2
 @test occursin(sensfile, read(joinpath(fromfile, "settings_clearswi.txt"), String))
 
+# a value after SNR or average is not silently dropped
+@test_throws ErrorException clearswi_main([me..., "--mag-combine", "average", "3", "-o", tempname()])
+
 # mip.nii places each slab at the centre of the slices it covers
 let folder = tempname(), getaffine = CLEARSWI.MriResearchTools.NIfTI.getaffine
     clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "--mip-slices", "3", "-o", folder])

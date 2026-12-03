@@ -276,6 +276,7 @@ end
 # The magnitude options, split into their types one at a time
 function _swimag(opts, data, mag_softplus, o)
     c = opts.mag_combine
+    c[1] in ("SNR", "average") && length(c) > 1 && error("--mag-combine $(c[1]) takes no value, got: $(join(c, " "))")
     if c[1] == "SNR"
         return _swimag(opts, data, :SNR, mag_softplus, o)
     elseif c[1] == "average"
