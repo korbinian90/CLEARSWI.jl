@@ -1,14 +1,25 @@
+struct NoCopy end
+
 """
     Data(mag, phase, header, TEs)
 
 Defines a struct as input for `clearSWI`
 """
-struct Data
-    mag::AbstractArray
-    phase::AbstractArray
-    header
-    TEs::AbstractVector
-    Data(mag, phase, header, TEs) = new(float.(mag), float.(phase), header, vec(TEs))
+struct Data{M<:AbstractArray,P<:AbstractArray,H,T<:AbstractVector}
+    mag::M
+    phase::P
+    header::H
+    TEs::T
+    # The type parameters let a compiled program resolve every call on the data.
+    function Data(mag, phase, header, TEs)
+        m, p, t = float.(mag), float.(phase), vec(TEs)
+        return new{typeof(m),typeof(p),typeof(header),typeof(t)}(m, p, header, t)
+    end
+    # Without the copy, for a caller that hands over arrays it no longer uses
+    function Data(::NoCopy, mag::AbstractArray{<:AbstractFloat}, phase::AbstractArray{<:AbstractFloat}, header, TEs)
+        t = vec(TEs)
+        return new{typeof(mag),typeof(phase),typeof(header),typeof(t)}(mag, phase, header, t)
+    end
 end
 function Data(mag, phase, header)
     if size(mag,4) != 1
@@ -70,26 +81,28 @@ end
 
 * `phase_mask_smooth_dims` selects if the voxel quality map for `phase_mask=:voxelquality` is smoothed in 3D (`:xyz`) or slicewise (`:xy`)
 """
-struct Options
-    mag_combine
-    mag_sens::Union{AbstractArray, Nothing, Pair}
-    mag_softplus
+struct Options{C,S<:Union{AbstractArray,Nothing,Pair},P,H<:AbstractArray,R<:Real,Q<:Union{AbstractArray,Nothing}}
+    mag_combine::C
+    mag_sens::S
+    mag_softplus::P
     phase_unwrap::Symbol
-    phase_hp_sigma::AbstractArray
+    phase_hp_sigma::H
     phase_scaling_type::Symbol
-    phase_scaling_strength::Real
-    writesteps::Union{AbstractString, Nothing}
-    qsm::Union{Bool, Symbol}
-    qsm_mask::Union{AbstractArray, Nothing}
-    gpu::Union{Module, Nothing}
+    phase_scaling_strength::R
+    writesteps::Union{String,Nothing}
+    qsm::Union{Bool,Symbol}
+    qsm_mask::Q
+    gpu::Union{Module,Nothing}
     phase_unwrap_kernel::Symbol
     phase_mask::Symbol
     mag_sens_source::Symbol
-    viewer_dir::Union{AbstractString, Nothing}
+    viewer_dir::Union{String,Nothing}
     phase_combine::Symbol
     phase_mask_smooth_dims::Symbol
 end
 function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:voxelquality, mag_sens_source=:echo1, viewer_dir=nothing, phase_combine=:phase_snr, phase_mask_smooth_dims=:xyz)
+    writesteps = writesteps === nothing ? nothing : String(writesteps)
+    viewer_dir = viewer_dir === nothing ? nothing : String(viewer_dir)
     Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source, viewer_dir, phase_combine, phase_mask_smooth_dims)
 end
 
@@ -107,35 +120,44 @@ Saves the configuration in "settings_swi.txt" and the references for the methods
 this configuration actually uses in "citations_swi.txt", both under `path`.
 """
 function saveconfiguration(options::Options, path=options.writesteps)
+    settings = Pair{String,String}[]
+    for fname in fieldnames(typeof(options))
+        val = getfield(options, fname)
+        if !(val isa AbstractArray && !(val isa Vector))
+            push!(settings, string(fname) => string(val))
+        end
+    end
+    write_settings_swi(path, settings)
+    estimated = isnothing(options.mag_sens) || options.mag_sens isa Pair
+    write_citations_swi(path, estimated, options.qsm, options.phase_unwrap)
+end
+
+function write_settings_swi(path, settings::Vector{Pair{String,String}})
     open(joinpath(path, "settings_swi.txt"), "w") do io
         println(io, "# CLEARSWI $(package_version(CLEARSWI))")
         println(io, "# julia: $VERSION")
         println(io, "# MriResearchTools: $(package_version(MriResearchTools))")
         println(io, "# ROMEO: $(package_version(MriResearchTools.ROMEO))")
         println(io)
-        for fname in fieldnames(typeof(options))
-            val = getfield(options, fname)
-            if !(val isa AbstractArray && !(val isa Vector))
-                println(io, "$fname: " * string(val))
-            end
+        for (name, val) in settings
+            println(io, name, ": ", val)
         end
         println(io, "CLEARSWI.jl github version-tag: $(package_version(CLEARSWI))")
     end
-    write_citations_swi(options, path)
 end
 
 # The steps folder is often the only thing that travels with a result, so the
 # references for what produced it belong next to the settings that produced it.
-function write_citations_swi(options::Options, path)
+function write_citations_swi(path, sensitivity_estimated::Bool, qsm, phase_unwrap::Symbol)
     cite = [:clearswi]
-    if isnothing(options.mag_sens) || options.mag_sens isa Pair
-        push!(cite, :homogeneity) # sensitivity was estimated rather than supplied
+    if sensitivity_estimated
+        push!(cite, :homogeneity) # rather than supplied
     end
-    if options.qsm === true
+    if qsm === true
         append!(cite, [:tgv, :tgv_original, :romeo, :mcpc3ds])
-    elseif options.phase_unwrap === :romeo
+    elseif phase_unwrap === :romeo
         push!(cite, :romeo)
-    elseif startswith(String(options.phase_unwrap), "laplacian")
+    elseif startswith(String(phase_unwrap), "laplacian")
         push!(cite, :laplacian)
     end
 

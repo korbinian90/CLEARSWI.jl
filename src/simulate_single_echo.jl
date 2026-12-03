@@ -1,12 +1,12 @@
 function simulate_single_echo_mag(mag, TEs, TE_SE=mean(TEs))
     weighting = get_single_echo_weighting(TEs, TE_SE)
-    weighting = to_dim(weighting, 4)
+    weighting = to_dim(weighting, Val(4))
     return dropdims(sum(mag .* weighting; dims=4); dims=4)
 end
 
 function get_single_echo_weighting(TEs, TE_SE)
     if TE_SE < TEs[1] || TE_SE > TEs[end]
-        error("Not possible to simulate TE=$TE_SE from $TEs !")
+        error("Not possible to simulate TE=$TE_SE from [$(join(TEs, ", "))] !")
     end
     all(==(TEs[1]), TEs) && return ones(length(TEs)) # identical echo times, e.g. EPI repetitions
     start_ME, end_ME = echo_intervals(TEs)
@@ -22,7 +22,7 @@ end
 function get_single_echo_weighting(TEs, echostart_sim, echoend_sim)
     start_ME, end_ME = echo_intervals(TEs)
     if any(end_ME .<= start_ME) || (echostart_sim + 1e-5) < start_ME[1] || (echoend_sim - 1e-5) > end_ME[end] || (echoend_sim - echostart_sim + 1e-5) < minimum(end_ME .- start_ME)
-        error("Not possible to simulate [$(echostart_sim);$(echoend_sim)] from $TEs !")
+        error("Not possible to simulate [$(echostart_sim);$(echoend_sim)] from [$(join(TEs, ", "))] !")
     end
     covered = max.(0, min.(end_ME, echoend_sim) .- max.(start_ME, echostart_sim))
     return covered ./ (end_ME .- start_ME)

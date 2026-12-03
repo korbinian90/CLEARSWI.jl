@@ -36,7 +36,7 @@ On the first run, the dependencies will be installed automatically. For an exten
 
 ### Prerequisites
 
-A Julia installation ≥ 1.7 ([Official Julia Webpage](https://julialang.org/))
+A Julia installation ≥ 1.10 ([Official Julia Webpage](https://julialang.org/))
 
 Single-echo or multi-echo Magnitude and Phase images in NIfTI fileformat (4D images with echoes in the 4th dimension)
 
@@ -174,92 +174,77 @@ r2s = r2s_from_t2s(t2s)
 ## Command Line Help
 
 ```plain
-$ .\bin\clearswi
-usage: clearswi.jl [-m MAGNITUDE] [-p PHASE] [-o OUTPUT]
-                   [-t ECHO-TIMES [ECHO-TIMES...]] [-s MIP-SLICES]
-                   [--qsm] [--qsm-input QSM-INPUT] [--qsm-mask QSM-MASK]
-                   [--mag-combine MAG-COMBINE [MAG-COMBINE...]]
-                   [--mag-sensitivity-correction MAG-SENSITIVITY-CORRECTION]
-                   [--mag-softplus-scaling MAG-SOFTPLUS-SCALING]
-                   [--unwrapping-algorithm UNWRAPPING-ALGORITHM]
-                   [--filter-size FILTER-SIZE [FILTER-SIZE...]]
-                   [--phase-scaling-type PHASE-SCALING-TYPE]
-                   [--phase-scaling-strength PHASE-SCALING-STRENGTH]
-                   [-e ECHOES [ECHOES...]] [-N] [--no-phase-rescale]
-                   [--fix-ge-phase] [--writesteps WRITESTEPS] [-v]
-                   [--version] [-h]
+$ clearswi --help
+usage: clearswi [-m MAGNITUDE] [-p PHASE] [-o OUTPUT] [-t ECHO-TIMES...] [-s
+  MIP-SLICES] [--qsm] [--qsm-input QSM-INPUT] [--qsm-mask QSM-MASK]
+  [--mag-combine MAG-COMBINE...] [--mag-sensitivity-correction
+  MAG-SENSITIVITY-CORRECTION] [--mag-softplus-scaling MAG-SOFTPLUS-SCALING]
+  [--unwrapping-algorithm UNWRAPPING-ALGORITHM] [--filter-size FILTER-SIZE...]
+  [--phase-scaling-type PHASE-SCALING-TYPE] [--phase-scaling-strength
+  PHASE-SCALING-STRENGTH] [-e ECHOES...] [-N] [--no-phase-rescale]
+  [--fix-ge-phase] [--writesteps WRITESTEPS] [-v] [--version] [-h]
 
-Research use only. Not a medical device. Not intended for diagnosis,
-treatment or clinical decisions.
+Research use only. Not a medical device. Not intended for diagnosis, treatment
+or clinical decisions.
 
 optional arguments:
   -m, --magnitude MAGNITUDE
-                        The magnitude image (single or multi-echo)
+                          The magnitude image (single or multi-echo)
   -p, --phase PHASE     The phase image (single or multi-echo)
-  -o, --output OUTPUT   The output path or filename (default:
-                        "clearswi.nii")
-  -t, --echo-times ECHO-TIMES [ECHO-TIMES...]
-                        The echo times are required for multi-echo
-                        datasets specified in array or range syntax
-                        (eg. "[1.5,3.0]" or "3.5:3.5:14").
+  -o, --output OUTPUT   The output path or filename (default: clearswi.nii)
+  -t, --echo-times ECHO-TIMES...
+                          The echo times are required for multi-echo datasets
+                          specified in array or range syntax (eg. "[1.5,3.0]" or
+                          "3.5:3.5:14").
   -s, --mip-slices MIP-SLICES
-                        The number of slices in the MIP image
-                        (default: "7")
-  --qsm                 When activated uses TGV QSM for phase
-                        weighting.
-  --qsm-input QSM-INPUT
-                        Give pre-calculated QSM instead of phase as
-                        input. Not fine-tuned! Please adjust phase
-                        filter to something like: "--filter-size
-                        [20,20,0] --phase-phase_scaling_strength 0.04"
-  --qsm-mask QSM-MASK   The mask used for QSM. Use a custom mask, if
-                        the qsm_mask.nii is not good for your data.
-  --mag-combine MAG-COMBINE [MAG-COMBINE...]
-                        SNR | average | echo <n> | SE <te>. Magnitude
-                        combination algorithm. echo <n> selects a
-                        specific echo; SE <te> simulates a single echo
-                        scan of the given echo time. (default:
-                        Any["SNR"])
+                          The number of slices in the MIP image (default: 7)
+  --qsm                 When activated uses TGV QSM for phase weighting.
+  --qsm-input QSM-INPUT Give pre-calculated QSM instead of phase as input. Not
+                        fine-tuned! Please adjust phase filter to something
+                        like: "--filter-size [20,20,0]
+                        --phase-phase_scaling_strength 0.04"
+  --qsm-mask QSM-MASK   The mask used for QSM. Use a custom mask, if the
+                        qsm_mask.nii is not good for your data.
+  --mag-combine MAG-COMBINE...
+                          SNR | average | echo <n> | SE <te>. Magnitude
+                          combination algorithm. echo <n> selects a specific
+                          echo; SE <te> simulates a single echo scan of the
+                          given echo time. (default: SNR)
   --mag-sensitivity-correction MAG-SENSITIVITY-CORRECTION
-                        <filename> | on | off. Use the CLEAR-SWI
-                        sensitivity correction. Alternatively, a
-                        sensitivity map can be read from a file
-                        (default: "on")
+                          <filename> | on | off. Use the CLEAR-SWI sensitivity
+                          correction. Alternatively, a sensitivity map can be
+                          read from a file (default: on)
   --mag-softplus-scaling MAG-SOFTPLUS-SCALING
-                        on | off. Set softplus scaling of the
-                        magnitude (default: "on")
+                          on | off. Set softplus scaling of the magnitude
+                          (default: on)
   --unwrapping-algorithm UNWRAPPING-ALGORITHM
-                        laplacian | romeo | laplacianslice (default:
-                        "laplacian")
-  --filter-size FILTER-SIZE [FILTER-SIZE...]
-                        Size for the high-pass phase filter in voxels.
-                        Can be given as <x> <y> <z> or in array syntax
-                        (e.g. [2.2,3.1,0], which is effectively a 2D
-                        filter). (default: Any["[4,4,0]"])
+                          laplacian | romeo | laplacianslice (default:
+                          laplacian)
+  --filter-size FILTER-SIZE...
+                          Size for the high-pass phase filter in voxels. Can be
+                          given as <x> <y> <z> or in array syntax (e.g.
+                          [2.2,3.1,0], which is effectively a 2D filter).
+                          (default: [4,4,0])
   --phase-scaling-type PHASE-SCALING-TYPE
-                        tanh | negativetanh | symmetrictanh | positive |
-                        negative | triangular Select the type of phase
-                        scaling. positive or negative with a strength of
-                        3-6 is used in standard SWI. (default: "tanh")
+                          tanh | negativetanh | symmetrictanh | positive |
+                          negative | triangular Select the type of phase
+                          scaling. positive or negative with a strength of 3-6
+                          is used in standard SWI. (default: tanh)
   --phase-scaling-strength PHASE-SCALING-STRENGTH
-                        Sets the phase scaling strength. Corresponds
-                        to power values for positive, negative and
-                        triangular phase scaling type. (default: "4")
-  -e, --echoes ECHOES [ECHOES...]
-                        Load only the specified echoes from disk
-                        (default: Any[":"])
-  -N, --no-mmap         Deactivate memory mapping. Memory mapping
-                        might cause problems on network storage
-  --no-phase-rescale    Deactivate automatic rescaling of phase
-                        images. By default the input phase is rescaled
-                        to the range [-π;π].
-  --fix-ge-phase        GE systems write corrupted phase output (slice
-                        jumps). This option fixes the phase problems.
+                          Sets the phase scaling strength. Corresponds to power
+                          values for positive, negative and triangular phase
+                          scaling type. (default: 4)
+  -e, --echoes ECHOES...Load only the specified echoes from disk (default: :)
+  -N, --no-mmap         Has no effect: the inputs are always read into memory.
+                        Kept so that existing command lines still work.
+  --no-phase-rescale    Deactivate automatic rescaling of phase images. By
+                        default the input phase is rescaled to the range [-π;π].
+  --fix-ge-phase        GE systems write corrupted phase output (slice jumps).
+                        This option fixes the phase problems.
   --writesteps WRITESTEPS
-                        Set to the path of a folder, if intermediate
-                        steps should be saved. This also saves the
-                        inputs for the CLEAR-SWI Viewer in the output
-                        folder.
+                          Set to the path of a folder, if intermediate steps
+                          should be saved. This also saves the inputs for the
+                          CLEAR-SWI Viewer in the output folder.
   -v, --verbose         verbose output messages
   --version             show version information and exit
   -h, --help            show this help message and exit

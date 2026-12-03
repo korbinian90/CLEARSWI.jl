@@ -1,4 +1,4 @@
-using ArgParse, QuantitativeSusceptibilityMappingTGV
+using QuantitativeSusceptibilityMappingTGV
 
 original_path = abspath(".")
 p = CLEARSWI.dir("test", "data", "small")
@@ -95,6 +95,21 @@ let folder = tempname()
     @test occursin("CLEARSWI: $(pkgversion(CLEARSWI))", settings)
 end
 
+# --writesteps also saves the inputs for the viewer, with the same settings record as the options
+for (args, phase_scaling_strength) in ((String[], 4), (["--phase-scaling-strength", ".04"], 0.04f0), (["--phase-scaling-strength", "4e-2"], 0.04f0))
+    folder, steps = tempname(), tempname()
+    @test clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", folder, "--writesteps", steps, args...]) == 0
+    for name in ("aspireM", "combined_mag", "sensitivity_corrected_mag", "filtered_phase", "voxelquality", "estimator_mask")
+        @test isfile(joinpath(folder, "$name.nii"))
+    end
+    @test isfile(joinpath(folder, "citations_swi.txt"))
+    mktempdir() do reference
+        saveconfiguration(Options(; phase_scaling_strength, writesteps=steps, viewer_dir=folder), reference)
+        @test read(joinpath(folder, "settings_swi.txt"), String) == read(joinpath(reference, "settings_swi.txt"), String)
+        @test read(joinpath(folder, "citations_swi.txt"), String) == read(joinpath(reference, "citations_swi.txt"), String)
+    end
+end
+
 err = try
     clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-e", "[1,9]", "-t", "[2,4,6]", "-o", tempname()])
     nothing
@@ -104,18 +119,35 @@ end
 @test err isa ErrorException
 @test occursin("echoes=[1,9]: specified echo out of range! Number of echoes is 3", sprint(showerror, err))
 
+me = ["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]"]
+
+# a wrong command line is reported through the return value
+@test redirect_stderr(() -> clearswi_main(["--bogus"]), devnull) == 1
+test_clearswi([me..., "--unwrapping", "romeo"]) # a unique prefix, as ArgParse accepted
+test_clearswi([me..., "--fix-ge-phase"])
+
+plain, out = tempname(), joinpath(tempname(), "swi.nii.gz")
+@test clearswi_main([me..., "-o", plain]) == 0
+@test clearswi_main([me..., "-o", out]) == 0
+@test Float32.(readmag(out)) == Float32.(readmag(joinpath(plain, "clearswi.nii")))
+
+# a sensitivity map from a file divides the combined magnitude
+sensfile = joinpath(tmpdir, "sens.nii")
+savenii(fill(2f0, size(readmag(magfile_me))[1:3]), sensfile)
+off, fromfile = tempname(), tempname()
+@test clearswi_main([me..., "--mag-sensitivity-correction", "off", "--mag-softplus-scaling", "off", "-o", off]) == 0
+@test clearswi_main([me..., "--mag-sensitivity-correction", sensfile, "--mag-softplus-scaling", "off", "-o", fromfile]) == 0
+@test Float32.(readmag(joinpath(fromfile, "clearswi.nii"))) ≈ Float32.(readmag(joinpath(off, "clearswi.nii"))) ./ 2
+@test occursin(sensfile, read(joinpath(fromfile, "settings_clearswi.txt"), String))
+
+# a value after SNR or average is not silently dropped
+@test_throws ErrorException clearswi_main([me..., "--mag-combine", "average", "3", "-o", tempname()])
+
 # mip.nii places each slab at the centre of the slices it covers
 let folder = tempname(), getaffine = CLEARSWI.MriResearchTools.NIfTI.getaffine
     clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "--mip-slices", "3", "-o", folder])
     A, Am = getaffine(readmag(magfile_me).header), getaffine(readmag(joinpath(folder, "mip.nii")).header)
     @test Am * [1, 1, 1, 1] ≈ A * [1, 1, 2, 1]
-end
-
-# a sensitivity map given as a file is the one applied
-let folder = tempname(), sensfile = joinpath(tmpdir, "sens2.nii")
-    savenii(fill(2f0, size(readmag(magfile_1eco))), sensfile)
-    clearswi_main(["-p", phasefile_1eco, "-m", magfile_1eco, "--mag-sensitivity-correction", sensfile, "--writesteps", folder, "-o", folder])
-    @test all(readmag(joinpath(folder, "sensitivity.nii")) .== 2)
 end
 
 ## TODO: Test error and warning messages
