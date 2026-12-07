@@ -1,7 +1,31 @@
-function getswiphase(data, options)
+# The phase options, one by one for the same reason as in getswimag
+getswiphase(data, options) = getswiphase(data, PhaseOptions(options))
+
+struct PhaseOptions{H,R,Q}
+    phase_unwrap::Symbol
+    phase_hp_sigma::H
+    phase_scaling_type::Symbol
+    phase_scaling_strength::R
+    writesteps::Union{String,Nothing}
+    qsm::Union{Bool,Symbol}
+    qsm_mask::Q
+    gpu::Union{Module,Nothing}
+    phase_unwrap_kernel::Symbol
+    phase_mask::Symbol
+    viewer_dir::Union{String,Nothing}
+    phase_combine::Symbol
+    phase_mask_smooth_dims::Symbol
+end
+PhaseOptions(o::Options) = PhaseOptions(o.phase_unwrap, o.phase_hp_sigma, o.phase_scaling_type, o.phase_scaling_strength, o.writesteps, o.qsm, o.qsm_mask, o.gpu, o.phase_unwrap_kernel, o.phase_mask, o.viewer_dir, o.phase_combine, o.phase_mask_smooth_dims)
+
+function getswiphase(data, options::PhaseOptions)
     mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
-    combined = getcombinedphase(data, options, mask)
+    return getswiphase(getcombinedphase(data, options, mask), mask, weights, data, options)
+end
+
+# A function barrier: the type of the combined phase depends on the options
+function getswiphase(combined, mask, weights, data, options)
     # the masked high pass is 0/0 in lines without mask voxels
     combined[.!isfinite.(combined)] .= 0
     # before createphasemask!, which overwrites combined
@@ -19,7 +43,7 @@ function getphasemask(data, options; threshold=0.4)
         vq = getvoxelquality(data)
         vq[.!isfinite.(vq)] .= 0
         savenii(vq, "vq", options.writesteps, data.header)
-        sigma_vox = 2 ./ data.header.pixdim[2:4] # 2 mm in voxels
+        sigma_vox = 2 ./ spatial_pixdim(data) # 2 mm in voxels
         smooth = smooth_voxelquality(vq, sigma_vox, options.phase_mask_smooth_dims)
         savenii(smooth, "smooth", options.writesteps, data.header)
         mask = smooth .> threshold
@@ -27,7 +51,7 @@ function getphasemask(data, options; threshold=0.4)
         weights = clamp.(vq, 0, 1)
     elseif options.phase_mask == :robustmask
         mask = robustmask(view(data.mag,:,:,:,1))
-        weights = Float64.(mask)
+        weights = Float32.(mask) # the type of the voxel quality
     else
         error("phase_mask must be :voxelquality or :robustmask, got $(options.phase_mask)")
     end
@@ -36,7 +60,7 @@ end
 
 # :romeo6 also uses the magnitude, which removes ghosts better
 function getvoxelquality(data)
-    if size(data.phase, 4) == 1
+    if ndims(data.phase) == 3 || size(data.phase, 4) == 1
         return romeovoxelquality(view(data.phase, :, :, :, 1); mag=view(data.mag, :, :, :, 1), weights=:romeo6)
     end
     return romeovoxelquality(data.phase; TEs=data.TEs, mag=data.mag, weights=:romeo6)
@@ -61,7 +85,7 @@ function weighted_median(x::AbstractVector, w::AbstractVector)
     xs = x[p]; ws = w[p]
     # a Float32 sum stops growing at 2^24
     total = sum(Float64, ws)
-    total <= 0 && return median(x)
+    total <= 0 && return MriResearchTools._median!(copy(x))
     half = total / 2
     acc = 0.0
     @inbounds for i in eachindex(xs)
@@ -79,7 +103,7 @@ end
 
 # quantiles from inside the mask (if not empty), clamped to [0, 1] for voxels outside
 function rescale_in_mask(phase, mask, a, b)
-    isempty(phase) && return phase
+    isempty(phase) && return Float64.(phase)
     any(mask) || (mask = trues(size(phase)))
     return clamp.(robustrescale(phase, a, b; mask), 0, 1)
 end
@@ -142,19 +166,25 @@ function getcombinedphase(data, options, mask)
         return romeo_combine(data, options, mask, save)
     end
 
-    error("Unwrapping $(options.phase_unwrap) ($(typeof(options.phase_unwrap))) not defined!")
+    error("Unwrapping $(options.phase_unwrap) not defined!")
 end
 
 function qsm_contrast(data, options, save)
-    vsz = data.header.pixdim[2:4]
-    TEs = to_dim(data.TEs, 4)
+    vsz = (data.header.pixdim[2], data.header.pixdim[3], data.header.pixdim[4])
+    TEs = to_dim(data.TEs, Val(4))
     mask = options.qsm_mask
     
     if isnothing(mask)
         mask = qsm_mask_filled(data.phase[:,:,:,1])
     end
 
-    combined = qsm_romeo_B0(data.phase, data.mag, mask, TEs, vsz, B0=3; gpu=options.gpu, save, iterations=800, erosions=0)
+    # the keyword arguments with static types: gpu is a module or nothing
+    gpu = options.gpu
+    combined = if gpu === nothing
+        qsm_romeo_B0(data.phase, data.mag, mask, TEs, vsz, B0=3; gpu=nothing, save, iterations=800, erosions=0)
+    else
+        qsm_romeo_B0(data.phase, data.mag, mask, TEs, vsz, B0=3; gpu, save, iterations=800, erosions=0)
+    end
     save(combined, "qsm_romeo_B0")
     combined = high_pass_qsm(combined, options, mask, save)
     return combined
@@ -176,7 +206,7 @@ function getlaplacianunwrap(kernel)
 end
 
 function laplacian_combine(data, options, mask, save)
-    TEs = to_dim(data.TEs, 4)
+    TEs = to_dim(data.TEs, Val(4))
     unwrap = getlaplacianunwrap(options.phase_unwrap_kernel)
     unwrapped = similar(data.phase)
     for iEco in axes(data.phase, 4)
@@ -195,7 +225,7 @@ function laplacian_combine(data, options, mask, save)
 end
 
 function laplacianslice_combine(data, options, mask, save)
-    TEs = to_dim(data.TEs, 4)
+    TEs = to_dim(data.TEs, Val(4))
     unwrap = getlaplacianunwrap(options.phase_unwrap_kernel)
     unwrapped = similar(data.phase)
     for iEco in axes(data.phase, 4), iSlc in axes(data.phase, 3)
@@ -210,7 +240,7 @@ function laplacianslice_combine(data, options, mask, save)
 end
 
 function romeo_combine(data, options, mask, save)
-    TEs = to_dim(data.TEs, 4)
+    TEs = to_dim(data.TEs, Val(4))
     unwrapped = romeo(data.phase; data.mag, TEs)#, mask = mask)
     save(unwrapped, "unwrappedphase")
 
@@ -225,5 +255,12 @@ end
 # returns B0 in [Hz] if TEs in [ms]
 combine_phase(unwrapped::AbstractArray{T,3}, mag, TEs; type=:phase_snr) where T = copy(unwrapped) # one echo
 function combine_phase(unwrapped::AbstractArray{T,4}, mag, TEs; type=:phase_snr) where T
-    return calculateB0_unwrapped(unwrapped, mag, TEs, type)
+    # every weighting with a static type, all return the same type
+    type == :phase_snr && return calculateB0_unwrapped(unwrapped, mag, TEs, Val(:phase_snr))
+    type == :phase_var && return calculateB0_unwrapped(unwrapped, mag, TEs, Val(:phase_var))
+    type == :average && return calculateB0_unwrapped(unwrapped, mag, TEs, Val(:average))
+    type == :TEs && return calculateB0_unwrapped(unwrapped, mag, TEs, Val(:TEs))
+    type == :mag && return calculateB0_unwrapped(unwrapped, mag, TEs, Val(:mag))
+    type == :simulated_mag && return calculateB0_unwrapped(unwrapped, mag, TEs, Val(:simulated_mag))
+    error("The phase weighting option '$type' is not defined!")
 end
