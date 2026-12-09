@@ -72,6 +72,12 @@ function getargs(args::AbstractVector, version)
                 values for positive, negative and triangular phase scaling
                 type."""
             default = "4"
+        "--phase-mask-relaxation"
+            help = """off | balanced | strong | extentgated
+                Blends the phase mask toward neutral where the phase is
+                unreliable, which reduces dark artefacts near air-tissue
+                interfaces. balanced keeps small findings like microbleeds."""
+            default = "off"
         "--echoes", "-e"
             help = "Load only the specified echoes from disk"
             default = [":"]

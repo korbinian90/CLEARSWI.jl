@@ -1,4 +1,5 @@
 function getswiphase(data, options)
+    check_phase_mask_relaxation(options)
     mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
     combined = getcombinedphase(data, options, mask)
@@ -9,6 +10,8 @@ function getswiphase(data, options)
     savenii_out(weights, "voxelquality", options.viewer_dir, data.header)
     savenii_out(Float32.(mask), "estimator_mask", options.viewer_dir, data.header)
     swiphase = createphasemask!(combined, mask, options.phase_scaling_type, options.phase_scaling_strength; weights=weights)
+    w = relax_phasemask!(swiphase, data, weights, options)
+    isnothing(w) || savenii_out(w, "relaxation_weight", options.viewer_dir, data.header)
     savenii(swiphase, "swiphase", options.writesteps, data.header)
     return swiphase
 end
