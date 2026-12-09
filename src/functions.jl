@@ -21,6 +21,7 @@ julia> swi = calculateSWI(data, options);
 ```
 """
 function calculateSWI(data::Data, options::Options=Options())
+    check_phase_mask_relaxation(options) # before the magnitude processing
     getswimag(data, options) .* getswiphase(data, options)
 end
 
