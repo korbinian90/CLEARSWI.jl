@@ -36,25 +36,12 @@ relaxation_neutral_level(phase_scaling_type) = phase_scaling_type == :symmetrict
 
 relax_ramp(x, lo, hi) = clamp((x - lo) / (hi - lo), 0, 1)
 
-function smooth_mm(image, mm, header, smooth_dims; mask=nothing)
-    sigma = mm ./ header.pixdim[2:4]
-    if smooth_dims == :xy
-        return gaussiansmooth3d(image, [sigma[1], sigma[2], 0]; mask, dims=1:2)
-    end
-    return gaussiansmooth3d(image, sigma; mask, dims=1:3)
-end
-
-"""
-    relax_phasemask!(swiphase, data, weights, options) -> w or nothing
-
-Applies `options.phase_mask_relaxation` to the tanh phase mask `swiphase` in place.
-`weights` is the voxel quality from `getphasemask`. Returns the relaxation weight `w`,
-or `nothing` for `:off`.
-"""
+# relaxes the tanh phase mask in place; weights is the voxel quality from getphasemask.
+# Returns the relaxation weight w, or nothing for :off
 function relax_phasemask!(swiphase, data, weights, options)
     mode = options.phase_mask_relaxation
     mode == :off && return nothing
-    smooth(image, mm; mask=nothing) = smooth_mm(image, mm, data.header, options.phase_mask_smooth_dims; mask)
+    smooth(image, mm; mask=nothing) = smooth_by_dims(image, mm ./ data.header.pixdim[2:4], options.phase_mask_smooth_dims; mask)
 
     vq = Float64.(weights)
     mask = smooth(vq, RELAX_DISPLAY_MASK_MM) .> RELAX_DISPLAY_MASK_THRESHOLD
@@ -86,7 +73,6 @@ function relax_phasemask!(swiphase, data, weights, options)
     # a single non-finite value would spread in the smoothing
     w[.!isfinite.(w) .| .!mask] .= 1
     w = clamp.(smooth(w, RELAX_W_MM), 0, 1)
-    w[.!isfinite.(w)] .= 1
 
     f0 = relaxation_neutral_level(options.phase_scaling_type)
     swiphase .= clamp.(f0 .+ w .* (swiphase .- f0), 0, 1)
