@@ -12,6 +12,7 @@ include("utility.jl")
 include("functions.jl")
 include("magnitude_processing.jl")
 include("phase_processing.jl")
+include("phase_mask_relaxation.jl")
 include("simulate_single_echo.jl")
 
 # The reference for the method this package implements, registered next to the

@@ -19,7 +19,7 @@ vq = CLEARSWI.getvoxelquality(data)
 vq[.!isfinite.(vq)] .= 0
 sigma_vox = 2 ./ hdr.pixdim[2:4]
 smooth = CLEARSWI.gaussiansmooth3d(vq, sigma_vox)
-@test CLEARSWI.smooth_voxelquality(vq, sigma_vox, :xyz) == smooth
+@test CLEARSWI.smooth_by_dims(vq, sigma_vox, :xyz) == smooth
 
 mask_default, w_default = CLEARSWI.getphasemask(data, Options(phase_mask=:voxelquality))
 @test mask_default == (smooth .> 0.4)
@@ -30,10 +30,10 @@ mask_default, w_default = CLEARSWI.getphasemask(data, Options(phase_mask=:voxelq
 # :xy does not smooth across slices
 plane = zeros(Float32, 20, 20, 11)
 plane[:, :, 6] .= 1
-sm_xy = CLEARSWI.smooth_voxelquality(plane, [2.0, 2.0, 2.0], :xy)
+sm_xy = CLEARSWI.smooth_by_dims(plane, [2.0, 2.0, 2.0], :xy)
 @test all(sm_xy[:, :, [1:5; 7:11]] .== 0)
 @test all(sm_xy[:, :, 6] .> 0)
-sm_xyz = CLEARSWI.smooth_voxelquality(plane, [2.0, 2.0, 2.0], :xyz)
+sm_xyz = CLEARSWI.smooth_by_dims(plane, [2.0, 2.0, 2.0], :xyz)
 @test any(sm_xyz[:, :, 5] .> 0)
 
 # a sigma of zero does not smooth
@@ -53,7 +53,7 @@ mask_iso_xy, = CLEARSWI.getphasemask(data_iso, Options(phase_mask=:voxelquality,
 @test mask_iso_xyz == mask_iso_xy
 
 # unknown values
-@test_throws ErrorException CLEARSWI.smooth_voxelquality(vq, sigma_vox, :inplane)
+@test_throws ErrorException CLEARSWI.smooth_by_dims(vq, sigma_vox, :inplane)
 @test_throws ErrorException CLEARSWI.getphasemask(data, Options(phase_mask=:voxelquality, phase_mask_smooth_dims=:slicewise))
 
 swi_xy = calculateSWI(data, Options(phase_mask=:voxelquality, phase_mask_smooth_dims=:xy))

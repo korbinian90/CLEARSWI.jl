@@ -1,4 +1,5 @@
 function getswiphase(data, options)
+    check_phase_mask_relaxation(options)
     mask, weights = getphasemask(data, options)
     savenii(mask, "maskforphase", options.writesteps, data.header)
     combined = getcombinedphase(data, options, mask)
@@ -9,6 +10,8 @@ function getswiphase(data, options)
     savenii_out(weights, "voxelquality", options.viewer_dir, data.header)
     savenii_out(Float32.(mask), "estimator_mask", options.viewer_dir, data.header)
     swiphase = createphasemask!(combined, mask, options.phase_scaling_type, options.phase_scaling_strength; weights=weights)
+    w = relax_phasemask!(swiphase, data, weights, options)
+    isnothing(w) || savenii_out(w, "relaxation_weight", options.viewer_dir, data.header)
     savenii(swiphase, "swiphase", options.writesteps, data.header)
     return swiphase
 end
@@ -20,7 +23,7 @@ function getphasemask(data, options; threshold=0.4)
         vq[.!isfinite.(vq)] .= 0
         savenii(vq, "vq", options.writesteps, data.header)
         sigma_vox = 2 ./ data.header.pixdim[2:4] # 2 mm in voxels
-        smooth = smooth_voxelquality(vq, sigma_vox, options.phase_mask_smooth_dims)
+        smooth = smooth_by_dims(vq, sigma_vox, options.phase_mask_smooth_dims)
         savenii(smooth, "smooth", options.writesteps, data.header)
         mask = smooth .> threshold
         savenii(mask, "vq_mask", options.writesteps, data.header)
@@ -42,11 +45,11 @@ function getvoxelquality(data)
     return romeovoxelquality(data.phase; TEs=data.TEs, mag=data.mag, weights=:romeo6)
 end
 
-function smooth_voxelquality(vq, sigma_vox, smooth_dims)
+function smooth_by_dims(image, sigma_vox, smooth_dims; mask=nothing)
     if smooth_dims == :xyz
-        return gaussiansmooth3d(vq, sigma_vox)
+        return gaussiansmooth3d(image, sigma_vox; mask)
     elseif smooth_dims == :xy
-        return gaussiansmooth3d(vq, [sigma_vox[1], sigma_vox[2], 0]; dims=1:2)
+        return gaussiansmooth3d(image, [sigma_vox[1], sigma_vox[2], 0]; mask, dims=1:2)
     end
     error("phase_mask_smooth_dims must be :xyz or :xy, got $smooth_dims")
 end
