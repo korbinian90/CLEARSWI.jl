@@ -31,7 +31,8 @@ end
                 mag_sens_source=:echo1,
                 viewer_dir=nothing,
                 phase_combine=:phase_snr,
-                phase_mask_smooth_dims=:xyz)
+                phase_mask_smooth_dims=:xyz,
+                phase_mask_relaxation=:off)
 
 * `mag_combine` selects the echo combination for the magnitude. Options are 
     * `:SNR`
@@ -64,11 +65,13 @@ end
 
 * `mag_sens_source` is the input for the sensitivity estimation, either `:echo1` for the first echo or `:rss` for the combined magnitude (root-sum-of-squares for `mag_combine=:SNR`)
 
-* Set `viewer_dir` to the path, where the inputs for the CLEAR-SWI Viewer should be saved (`filtered_phase`, `voxelquality`, `estimator_mask`, `combined_mag` and `sensitivity_corrected_mag`). The command line also saves `aspireM`, the magnitude of all used echoes.
+* Set `viewer_dir` to the path, where the inputs for the CLEAR-SWI Viewer should be saved (`filtered_phase`, `voxelquality`, `estimator_mask`, `combined_mag` and `sensitivity_corrected_mag`, and `relaxation_weight` with `phase_mask_relaxation`). The command line also saves `aspireM`, the magnitude of all used echoes.
 
 * `phase_combine` selects the weighting for the echo combination of the phase: `:phase_snr` (`mag * TE`), `:phase_var` (`mag^2 * TE^2`), `:average`, `:TEs`, `:mag` or `:simulated_mag`
 
 * `phase_mask_smooth_dims` selects if the voxel quality map for `phase_mask=:voxelquality` is smoothed in 3D (`:xyz`) or slicewise (`:xy`)
+
+* `phase_mask_relaxation` blends the phase mask toward its value at zero phase where the phase is unreliable (low voxel quality), which reduces dark artefacts near air-tissue interfaces. Areas with low magnitude stay dark. `:off` (default), `:balanced` relaxes only spatially extended dark areas and keeps small findings like veins and microbleeds, `:strong` relaxes all unreliable areas, `:extentgated` is `:balanced` but also relaxes extended areas of low magnitude, which can include larger focal low-signal lesions. Needs `phase_mask=:voxelquality` and a tanh `phase_scaling_type`; the smoothing follows `phase_mask_smooth_dims`.
 """
 struct Options
     mag_combine
@@ -88,9 +91,10 @@ struct Options
     viewer_dir::Union{AbstractString, Nothing}
     phase_combine::Symbol
     phase_mask_smooth_dims::Symbol
+    phase_mask_relaxation::Symbol
 end
-function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:voxelquality, mag_sens_source=:echo1, viewer_dir=nothing, phase_combine=:phase_snr, phase_mask_smooth_dims=:xyz)
-    Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source, viewer_dir, phase_combine, phase_mask_smooth_dims)
+function Options(; mag_combine=:SNR, mag_sens=nothing, mag_softplus=true, phase_unwrap=:laplacian, phase_hp_sigma=[4,4,0], phase_scaling_type=:tanh, phase_scaling_strength=4, writesteps=nothing, qsm=false, qsm_mask=nothing, gpu=nothing, phase_unwrap_kernel=:dct, phase_mask=:voxelquality, mag_sens_source=:echo1, viewer_dir=nothing, phase_combine=:phase_snr, phase_mask_smooth_dims=:xyz, phase_mask_relaxation=:off)
+    Options(mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask, gpu, phase_unwrap_kernel, phase_mask, mag_sens_source, viewer_dir, phase_combine, phase_mask_smooth_dims, phase_mask_relaxation)
 end
 
 # saves floating point images as Float32

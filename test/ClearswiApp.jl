@@ -56,6 +56,7 @@ configurations_se(pm) = [
     [pm..., "--phase-scaling-type", "triangular"],
     [pm..., "--phase-scaling-strength", "1"],
     [pm..., "--phase-scaling-strength", "10"],
+    [pm..., "--phase-mask-relaxation", "balanced"],
     [pm..., "-N"],
     [pm..., "--no-phase-rescale"],
     [pm..., "--writesteps", tmpdir],

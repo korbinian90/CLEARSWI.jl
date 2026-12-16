@@ -103,6 +103,7 @@ mag_sens_source=:echo1
 viewer_dir=nothing
 phase_combine=:phase_snr
 phase_mask_smooth_dims=:xyz
+phase_mask_relaxation=:off
 ```
 
 * `mag_combine` selects the echo combination for the magnitude. Options are 
@@ -134,11 +135,13 @@ phase_mask_smooth_dims=:xyz
 
 * `mag_sens_source` is the input for the sensitivity estimation, either `:echo1` for the first echo or `:rss` for the combined magnitude (root-sum-of-squares for `mag_combine=:SNR`)
 
-* Set `viewer_dir` to the path, where the inputs for the CLEAR-SWI Viewer should be saved (`filtered_phase`, `voxelquality`, `estimator_mask`, `combined_mag` and `sensitivity_corrected_mag`). The command line also saves `aspireM`, the magnitude of all used echoes.
+* Set `viewer_dir` to the path, where the inputs for the CLEAR-SWI Viewer should be saved (`filtered_phase`, `voxelquality`, `estimator_mask`, `combined_mag` and `sensitivity_corrected_mag`, and `relaxation_weight` with `phase_mask_relaxation`). The command line also saves `aspireM`, the magnitude of all used echoes.
 
 * `phase_combine` selects the weighting for the echo combination of the phase: `:phase_snr` (`mag * TE`), `:phase_var` (`mag^2 * TE^2`), `:average`, `:TEs`, `:mag` or `:simulated_mag`
 
 * `phase_mask_smooth_dims` selects if the voxel quality map for `phase_mask=:voxelquality` is smoothed in 3D (`:xyz`) or slicewise (`:xy`)
+
+* `phase_mask_relaxation` blends the phase mask toward its value at zero phase where the phase is unreliable (low voxel quality), which reduces dark artefacts near air-tissue interfaces. Areas with low magnitude stay dark. `:off` (default), `:balanced` relaxes only spatially extended dark areas and keeps small findings like veins and microbleeds, `:strong` relaxes all unreliable areas, `:extentgated` is `:balanced` but also relaxes extended areas of low magnitude, which can include larger focal low-signal lesions. Needs `phase_mask=:voxelquality` and a tanh `phase_scaling_type`; the smoothing follows `phase_mask_smooth_dims`.
 
 * [Experimental] Set `qsm` to true to use QSM processing for the phase contrast. This requires the additional use of a QSM package. Supported are either [`QSM`](https://github.com/kamesy/QSM.jl) or [`QuantitativeSusceptibilityMappingTGV`](https://github.com/korbinian90/QuantitativeSusceptibilityMappingTGV.jl). Before setting this option, you need load one of these packages with `using`.
 
@@ -185,6 +188,7 @@ usage: clearswi.jl [-m MAGNITUDE] [-p PHASE] [-o OUTPUT]
                    [--filter-size FILTER-SIZE [FILTER-SIZE...]]
                    [--phase-scaling-type PHASE-SCALING-TYPE]
                    [--phase-scaling-strength PHASE-SCALING-STRENGTH]
+                   [--phase-mask-relaxation PHASE-MASK-RELAXATION]
                    [-e ECHOES [ECHOES...]] [-N] [--no-phase-rescale]
                    [--fix-ge-phase] [--writesteps WRITESTEPS] [-v]
                    [--version] [-h]
@@ -245,6 +249,12 @@ optional arguments:
                         Sets the phase scaling strength. Corresponds
                         to power values for positive, negative and
                         triangular phase scaling type. (default: "4")
+  --phase-mask-relaxation PHASE-MASK-RELAXATION
+                        off | balanced | strong | extentgated Blends the
+                        phase mask toward neutral where the phase is
+                        unreliable, which reduces dark artefacts near
+                        air-tissue interfaces. balanced keeps small
+                        findings like microbleeds. (default: "off")
   -e, --echoes ECHOES [ECHOES...]
                         Load only the specified echoes from disk
                         (default: Any[":"])

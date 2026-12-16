@@ -104,6 +104,7 @@ function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
     settings["filter-size"] = phase_hp_sigma
     phase_scaling_type = Symbol(settings["phase-scaling-type"])
     phase_scaling_strength = try parse(Int, settings["phase-scaling-strength"]) catch; parse(Float32, settings["phase-scaling-strength"]) end
+    phase_mask_relaxation = Symbol(settings["phase-mask-relaxation"])
     writesteps = settings["writesteps"]
     
     if !isnothing(settings["qsm-mask"])
@@ -114,7 +115,7 @@ function CLEARSWI.clearswi_main(args; version=package_version(CLEARSWI))
 
     viewer_dir = isnothing(writesteps) ? nothing : writedir
 
-    options = Options(;mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask=qsm_mask, viewer_dir)
+    options = Options(;mag_combine, mag_sens, mag_softplus, phase_unwrap, phase_hp_sigma, phase_scaling_type, phase_scaling_strength, writesteps, qsm, qsm_mask=qsm_mask, viewer_dir, phase_mask_relaxation)
 
     if !isnothing(viewer_dir)
         CLEARSWI.savenii_out(data.mag, "aspireM", viewer_dir, hdr)
