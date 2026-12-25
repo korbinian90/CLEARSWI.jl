@@ -63,3 +63,45 @@ jobs:
             using CLEARSWI
             DocMeta.setdocmeta!(CLEARSWI, :DocTestSetup, :(using CLEARSWI); recursive=true)
             doctest(CLEARSWI)'
+  dependabot-metadata:
+    name: Dependabot metadata
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      update-type: ${{ steps.metadata.outputs.update-type }}
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+  dependabot-merge:
+    # Merges once every other job passed: Julia compat updates of any size,
+    # since they only widen [compat], other updates only for minor and patch.
+    # No third-party action runs here, so only gh sees the write token.
+    name: Dependabot merge
+    needs: [test, docs, dependabot-metadata]
+    if: >-
+      startsWith(github.head_ref, 'dependabot/julia/') ||
+      needs.dependabot-metadata.outputs.update-type == 'version-update:semver-minor' ||
+      needs.dependabot-metadata.outputs.update-type == 'version-update:semver-patch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - run: |
+          # every commit has to be a verified Dependabot commit
+          others=$(gh api --paginate "$PR_API/commits" --jq "$NOT_DEPENDABOT")
+          test -z "$others"
+          gh pr merge --merge --match-head-commit "$HEAD_SHA" "$PR_URL"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_API: ${{ github.event.pull_request.url }}
+          NOT_DEPENDABOT: >-
+            .[] | select(.author.login != "dependabot[bot]" or
+            .commit.verification.verified != true) | .sha

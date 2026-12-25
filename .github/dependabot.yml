@@ -4,10 +4,23 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 14
     groups:
       # One pull request per month for all action bumps, instead of one per
       # action. Ungrouped weekly updates produced five or more open pull
       # requests per repository that nobody triaged.
       github-actions:
+        patterns:
+          - "*"
+  - package-ecosystem: "julia"
+    directories:
+      - "/"
+      - "/docs"
+      - "/test"
+    schedule:
+      interval: "monthly"
+    groups:
+      julia:
         patterns:
           - "*"

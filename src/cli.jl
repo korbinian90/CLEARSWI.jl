@@ -37,6 +37,11 @@ const OPTIONS = [
     CLI.Option("--phase-scaling-strength", "", """Sets the phase scaling strength. Corresponds to power
         values for positive, negative and triangular phase scaling
         type. (default: 4)"""),
+    CLI.Option("--phase-mask-relaxation", "", """off | balanced | strong | extentgated
+        Blends the phase mask toward neutral where the phase is
+        unreliable, which reduces dark artefacts near air-tissue
+        interfaces. balanced keeps small findings like microbleeds.
+        (default: off)"""),
     CLI.Option("--echoes", "-e", "Load only the specified echoes from disk (default: :)"; nargs=:many),
     CLI.Option("--no-mmap", "-N", """Has no effect: the inputs are always read into memory.
         Kept so that existing command lines still work."""; nargs=:none),
@@ -70,6 +75,7 @@ Base.@kwdef mutable struct ClearswiOptions
     filter_size::Vector{String} = ["[4,4,0]"]
     phase_scaling_type::String = "tanh"
     phase_scaling_strength::String = "4"
+    phase_mask_relaxation::String = "off"
     echoes::Vector{String} = [":"]
     no_mmap::Bool = false
     no_phase_rescale::Bool = false
@@ -99,6 +105,7 @@ function ClearswiOptions(v::CLI.Values)
         filter_size = _many(v, "filter-size", ["[4,4,0]"]),
         phase_scaling_type = _one(v, "phase-scaling-type", "tanh"),
         phase_scaling_strength = _one(v, "phase-scaling-strength", "4"),
+        phase_mask_relaxation = _one(v, "phase-mask-relaxation", "off"),
         echoes = _many(v, "echoes", [":"]),
         no_mmap = _flag(v, "no-mmap"),
         no_phase_rescale = _flag(v, "no-phase-rescale"),
@@ -201,6 +208,8 @@ function run_clearswi(opts::ClearswiOptions, args, version)
     phase_hp_sigma = _float_vector(filter_size)
     mip_slices = parse(Int, opts.mip_slices)
     phase_scaling_type = Symbol(opts.phase_scaling_type)
+    phase_mask_relaxation = Symbol(opts.phase_mask_relaxation)
+    check_phase_mask_relaxation(phase_mask_relaxation, DEFAULTS.phase_mask, phase_scaling_type)
     phase_unwrap = Symbol(opts.unwrapping_algorithm)
     qsm = qsm_input ? :input : opts.qsm
     mag_softplus = if opts.mag_softplus_scaling == "on"
@@ -211,7 +220,7 @@ function run_clearswi(opts::ClearswiOptions, args, version)
         error("The setting for mag-softplus-scaling is not valid: $(opts.mag_softplus_scaling)")
     end
     viewer_dir = writesteps === nothing ? nothing : writedir
-    phase_options = PhaseSettings(phase_unwrap, phase_hp_sigma, phase_scaling_type, writesteps, qsm, viewer_dir)
+    phase_options = PhaseSettings(phase_unwrap, phase_hp_sigma, phase_scaling_type, writesteps, qsm, viewer_dir, phase_mask_relaxation)
     if viewer_dir !== nothing
         # the viewer recognizes the folder by settings_swi.txt
         save_viewer_settings(opts, phase_options, filter_size, mag_softplus)
@@ -252,6 +261,7 @@ struct PhaseSettings
     writesteps::Union{String,Nothing}
     qsm::Union{Bool,Symbol}
     viewer_dir::Union{String,Nothing}
+    phase_mask_relaxation::Symbol
 end
 
 function _clearswi(opts, mag, phase, hdr, TEs, phase_options, mag_softplus, writedir, filename, mip_slices)
@@ -320,7 +330,7 @@ function _swiphase(opts, data, o, strength)
 end
 
 PhaseOptions(o::PhaseSettings, strength, qsm_mask) = PhaseOptions(o.phase_unwrap, o.phase_hp_sigma, o.phase_scaling_type, strength, o.writesteps, o.qsm, qsm_mask, nothing,
-    DEFAULTS.phase_unwrap_kernel, DEFAULTS.phase_mask, o.viewer_dir, DEFAULTS.phase_combine, DEFAULTS.phase_mask_smooth_dims)
+    DEFAULTS.phase_unwrap_kernel, DEFAULTS.phase_mask, o.viewer_dir, DEFAULTS.phase_combine, DEFAULTS.phase_mask_smooth_dims, o.phase_mask_relaxation)
 
 _as4d(a::AbstractArray{<:Any,5}) = reshape(a, Base.front(size(a)))
 
@@ -396,6 +406,7 @@ function saveconfiguration(writedir, opts::ClearswiOptions, filter_size, TEs, ec
         "filter-size" => _format_scalar_or_vector(filter_size),
         "phase-scaling-type" => f(opts.phase_scaling_type),
         "phase-scaling-strength" => f(opts.phase_scaling_strength),
+        "phase-mask-relaxation" => f(opts.phase_mask_relaxation),
         "echoes" => f(opts.echoes),
         "no-mmap" => f(opts.no_mmap),
         "no-phase-rescale" => f(opts.no_phase_rescale),
@@ -475,6 +486,7 @@ function save_viewer_settings(opts::ClearswiOptions, o::PhaseSettings, filter_si
         "viewer_dir" => something(o.viewer_dir, "nothing"),
         "phase_combine" => String(DEFAULTS.phase_combine),
         "phase_mask_smooth_dims" => String(DEFAULTS.phase_mask_smooth_dims),
+        "phase_mask_relaxation" => String(o.phase_mask_relaxation),
     ]
     path = something(o.viewer_dir, "")
     write_settings_swi(path, settings)

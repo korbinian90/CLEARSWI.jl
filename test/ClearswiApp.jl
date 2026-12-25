@@ -56,6 +56,7 @@ configurations_se(pm) = [
     [pm..., "--phase-scaling-type", "triangular"],
     [pm..., "--phase-scaling-strength", "1"],
     [pm..., "--phase-scaling-strength", "10"],
+    [pm..., "--phase-mask-relaxation", "balanced"],
     [pm..., "-N"],
     [pm..., "--no-phase-rescale"],
     [pm..., "--writesteps", tmpdir],
@@ -96,15 +97,21 @@ let folder = tempname()
 end
 
 # --writesteps also saves the inputs for the viewer, with the same settings record as the options
-for (args, phase_scaling_strength) in ((String[], 4), (["--phase-scaling-strength", ".04"], 0.04f0), (["--phase-scaling-strength", "4e-2"], 0.04f0))
+for (args, changed) in (
+        (String[], (;)),
+        (["--phase-scaling-strength", ".04"], (; phase_scaling_strength=0.04f0)),
+        (["--phase-scaling-strength", "4e-2"], (; phase_scaling_strength=0.04f0)),
+        (["--phase-mask-relaxation", "strong"], (; phase_mask_relaxation=:strong)),
+    )
     folder, steps = tempname(), tempname()
     @test clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", folder, "--writesteps", steps, args...]) == 0
     for name in ("aspireM", "combined_mag", "sensitivity_corrected_mag", "filtered_phase", "voxelquality", "estimator_mask")
         @test isfile(joinpath(folder, "$name.nii"))
     end
     @test isfile(joinpath(folder, "citations_swi.txt"))
+    @test isfile(joinpath(folder, "relaxation_weight.nii")) == haskey(changed, :phase_mask_relaxation)
     mktempdir() do reference
-        saveconfiguration(Options(; phase_scaling_strength, writesteps=steps, viewer_dir=folder), reference)
+        saveconfiguration(Options(; changed..., writesteps=steps, viewer_dir=folder), reference)
         @test read(joinpath(folder, "settings_swi.txt"), String) == read(joinpath(reference, "settings_swi.txt"), String)
         @test read(joinpath(folder, "citations_swi.txt"), String) == read(joinpath(reference, "citations_swi.txt"), String)
     end
@@ -117,6 +124,7 @@ catch e
     e
 end
 @test err isa ErrorException
+@test_throws ErrorException clearswi_main(["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]", "-o", tempname(), "--phase-mask-relaxation", "unknown"])
 @test occursin("echoes=[1,9]: specified echo out of range! Number of echoes is 3", sprint(showerror, err))
 
 me = ["-p", phasefile_me, "-m", magfile_me, "-t", "[2,4,6]"]

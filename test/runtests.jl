@@ -28,6 +28,10 @@ end
     include("phase_mask_smooth_dims_test.jl")
 end
 
+@testitem "Phase mask relaxation" begin
+    include("phase_mask_relaxation_test.jl")
+end
+
 @testitem "ClearswiApp.jl" begin
     include("ClearswiApp.jl")
 end
