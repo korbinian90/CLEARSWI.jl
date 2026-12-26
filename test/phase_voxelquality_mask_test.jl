@@ -56,3 +56,9 @@ for pm in (:voxelquality, :robustmask)
     recomputed = CLEARSWI.createphasemask!(field, estimator_mask, :tanh, Options().phase_scaling_strength; weights)
     @test recomputed ≈ readout(ws, "swiphase") rtol=1e-5
 end
+
+# more than half of the weight at zero phase leaves no scale for the tanh
+for type in (:tanh, :negativetanh, :symmetrictanh)
+    @test_throws "cannot be scaled" CLEARSWI.createphasemask!([0.0, 0.0, 0.0, 1.0], trues(4), type, 4)
+    @test all(isfinite, CLEARSWI.createphasemask!([0.0, 1.0, 1.0, 1.0], trues(4), type, 4))
+end

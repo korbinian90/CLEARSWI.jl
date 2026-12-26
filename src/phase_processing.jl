@@ -102,7 +102,9 @@ end
 # weighted median of the absolute phase inside the mask
 function tanh_scale(swiphase, mask, weights)
     sel = mask .& isfinite.(swiphase) .& isfinite.(weights) .& (weights .> 0)
-    return weighted_median(abs.(swiphase[sel]), weights[sel]) / WEIGHTED_MEDIAN_CALIB
+    scale = weighted_median(abs.(swiphase[sel]), weights[sel]) / WEIGHTED_MEDIAN_CALIB
+    scale > 0 || error("The phase mask cannot be scaled: the weighted median of the absolute filtered phase is $scale. Check for large areas of constant phase inside the mask")
+    return scale
 end
 
 # quantiles from inside the mask (if not empty), clamped to [0, 1] for voxels outside
