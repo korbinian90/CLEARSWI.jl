@@ -132,3 +132,15 @@ for type in (:positive, :negative, :triangular), strength in (4, 4.5)
 end
 # a phase sign without in-mask voxels
 @test all(0 .<= CLEARSWI.createphasemask!([1.0, 2.0, 3.0, 4.0, -1.0, -2.0], [trues(4); falses(2)], :triangular, 4) .<= 1)
+
+# magnitude scaling with the background removed, softplus needs a scale above zero
+let mag = zeros(Float32, 20, 20, 10)
+    @test CLEARSWI.softplus_scaling(mag, true) == mag
+    mag[5:12, 5:12, 3:8] .= rand(Float32, 8, 8, 6) .+ 1 # less than 10% of the image
+    for para in (true, 0.5, (0.5, 2))
+        scaled = CLEARSWI.softplus_scaling(mag, para)
+        @test all(isfinite, scaled)
+        @test iszero(scaled[mag .== 0])
+        @test all(>(0), scaled[mag .> 0])
+    end
+end
