@@ -100,8 +100,17 @@ function combine_weighted(mag, w)
     return combined ./ sum(w)
 end
 
-function softplus_scaling(mag, para)
+# from the nonzero voxels if more than 80% of the image is zero (e.g. background removed)
+function softplus_quantile(mag)
     q = estimatequantile(mag, 0.8)
+    q > 0 && return q
+    nonzero = filter(x -> 0 < x < Inf, vec(mag))
+    return isempty(nonzero) ? q : estimatequantile(nonzero, 0.8)
+end
+
+function softplus_scaling(mag, para)
+    q = softplus_quantile(mag)
+    q > 0 || return mag # nothing to scale
     if para === true
         return softplus.(mag, q/2)
     elseif para isa Number
