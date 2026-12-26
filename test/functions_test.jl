@@ -136,6 +136,7 @@ end
 # magnitude scaling with the background removed, softplus needs a scale above zero
 let mag = zeros(Float32, 20, 20, 10)
     @test CLEARSWI.softplus_scaling(mag, true) == mag
+    @test CLEARSWI.softplus_scaling([zeros(9); Inf], true) == [zeros(9); Inf]
     mag[5:12, 5:12, 3:8] .= rand(Float32, 8, 8, 6) .+ 1 # less than 10% of the image
     for para in (true, 0.5, (0.5, 2))
         scaled = CLEARSWI.softplus_scaling(mag, para)

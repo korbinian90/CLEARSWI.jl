@@ -104,7 +104,7 @@ end
 function softplus_quantile(mag)
     q = estimatequantile(mag, 0.8)
     q > 0 && return q
-    nonzero = filter(>(0), vec(mag))
+    nonzero = filter(x -> 0 < x < Inf, vec(mag))
     return isempty(nonzero) ? q : estimatequantile(nonzero, 0.8)
 end
 
