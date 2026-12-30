@@ -312,24 +312,17 @@ function _swimag(opts, data, mag_combine, mag_softplus, o)
     error("The setting for mag-sensitivity-correction is not valid: $s")
 end
 
-# The phase options, split into their types one at a time
+# The phase options in one type for all command lines
+const CliPhaseOptions = PhaseOptions{Vector{Float64},Float64,Union{Nothing,BitArray{3}}}
+
 function _swiphase(opts, data, o)
     strength = tryparse(Int, opts.phase_scaling_strength)
-    if strength === nothing
-        return _swiphase(opts, data, o, parse(Float32, opts.phase_scaling_strength))
-    end
-    return _swiphase(opts, data, o, strength)
+    strength = strength === nothing ? Float64(parse(Float32, opts.phase_scaling_strength)) : Float64(strength)
+    qsm_mask = isempty(opts.qsm_mask) ? nothing : first(loadmag(opts.qsm_mask))[:,:,:,1,1] .!= 0
+    return getswiphase(data, CliPhaseOptions(o, strength, qsm_mask))
 end
 
-function _swiphase(opts, data, o, strength)
-    if !isempty(opts.qsm_mask)
-        qsm_mask = first(loadmag(opts.qsm_mask))[:,:,:,1,1] .!= 0
-        return getswiphase(data, PhaseOptions(o, strength, qsm_mask))
-    end
-    return getswiphase(data, PhaseOptions(o, strength, nothing))
-end
-
-PhaseOptions(o::PhaseSettings, strength, qsm_mask) = PhaseOptions(o.phase_unwrap, o.phase_hp_sigma, o.phase_scaling_type, strength, o.writesteps, o.qsm, qsm_mask, nothing,
+CliPhaseOptions(o::PhaseSettings, strength, qsm_mask) = CliPhaseOptions(o.phase_unwrap, o.phase_hp_sigma, o.phase_scaling_type, strength, o.writesteps, o.qsm, qsm_mask, nothing,
     DEFAULTS.phase_unwrap_kernel, DEFAULTS.phase_mask, o.viewer_dir, DEFAULTS.phase_combine, DEFAULTS.phase_mask_smooth_dims, o.phase_mask_relaxation)
 
 _as4d(a::AbstractArray{<:Any,5}) = reshape(a, Base.front(size(a)))
@@ -366,10 +359,11 @@ end
 
 _float_vector(v::AbstractVector{<:Real}) = Float64.(v)
 
+# Always Float64: a compiled program contains everything that uses the echo times once per type
 function _getTEs(opts::ClearswiOptions, neco, echoes)
     if isempty(opts.echo_times)
         if neco == 1 || length(echoes) == 1
-            return [1]
+            return [1.0]
         else
             error("multi-echo data is used, but no echo times are given. Please specify the echo times using the -t option.")
         end
@@ -377,7 +371,7 @@ function _getTEs(opts::ClearswiOptions, neco, echoes)
     TEs = if opts.echo_times[1] == "epi"
         ones(neco) .* (length(opts.echo_times) > 1 ? parse(Float64, opts.echo_times[2]) : 1.0)
     else
-        _parse_numbers(opts.echo_times)
+        _float_vector(_parse_numbers(opts.echo_times))
     end
     if length(TEs) == neco
         TEs = TEs[echoes]
